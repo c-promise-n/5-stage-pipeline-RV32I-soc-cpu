@@ -4,6 +4,7 @@
 module tb_main_decoder;
     reg  [6:0] op;
     reg  [2:0] func3;
+    reg inst_20;
     wire branch;
     wire [1:0] result_src;
     wire mem_write;
@@ -17,6 +18,7 @@ module tb_main_decoder;
     wire jalr;
     wire illegal_op;
     wire illegal_func;
+    wire [1:0] halt;
 
     reg [15:0] checks;
     reg [15:0] errors;
@@ -24,6 +26,7 @@ module tb_main_decoder;
     main_decoder u_dut (
         .op(op),
         .func3(func3),
+        .inst_20(inst_20),
         .branch(branch),
         .result_src(result_src),
         .mem_write(mem_write),
@@ -36,7 +39,8 @@ module tb_main_decoder;
         .jump(jump),
         .jalr(jalr),
         .illegal_op(illegal_op),
-        .illegal_func(illegal_func)
+        .illegal_func(illegal_func),
+        .halt(halt)
     );
 
     task chk;
@@ -59,6 +63,7 @@ module tb_main_decoder;
         begin
             op = in_op;
             func3 = in_func3;
+            inst_20 = 1'b0;
             #1;
             checks = checks + 16'd1;
             if ({branch, result_src, mem_write, alu_srcA, alu_srcB, imm_src,
@@ -68,12 +73,34 @@ module tb_main_decoder;
                 {exp_branch, exp_result_src, exp_mem_write, exp_alu_srcA,
                  exp_alu_srcB, exp_imm_src, exp_reg_write, exp_alu_op,
                  exp_lsu_read, exp_jump, exp_jalr, exp_illegal_op,
-                 exp_illegal_func}) begin
+                 exp_illegal_func} ||
+                halt !== ((exp_illegal_op || exp_illegal_func) ?
+                          2'b11 : 2'b00)) begin
                 errors = errors + 16'd1;
-                $display("FAIL @%0t [%0s] op=%07b f3=%03b branch=%b result=%b mem=%b srcA=%b srcB=%b imm=%b reg=%b alu_op=%b lsu_r=%b jump=%b jalr=%b illegal_op=%b illegal_func=%b",
+                $display("FAIL @%0t [%0s] op=%07b f3=%03b branch=%b result=%b mem=%b srcA=%b srcB=%b imm=%b reg=%b alu_op=%b lsu_r=%b jump=%b jalr=%b illegal_op=%b illegal_func=%b halt=%b",
                          $time, name, op, func3, branch, result_src, mem_write,
                          alu_srcA, alu_srcB, imm_src, reg_write, alu_op,
-                         lsu_read, jump, jalr, illegal_op, illegal_func);
+                         lsu_read, jump, jalr, illegal_op, illegal_func, halt);
+            end
+        end
+    endtask
+
+    task chk_system_halt;
+        input in_inst_20;
+        input [1:0] exp_halt;
+        input exp_illegal_func;
+        input [8*32-1:0] name;
+        begin
+            op = `INST_SYSTEM;
+            func3 = `FUNC3_C_SYSTEM;
+            inst_20 = in_inst_20;
+            #1;
+            checks = checks + 16'd1;
+            if ((halt !== exp_halt) || (illegal_op !== 1'b0) ||
+                (illegal_func !== exp_illegal_func)) begin
+                errors = errors + 16'd1;
+                $display("FAIL @%0t [%0s] inst_20=%b halt=%b illegal_op=%b illegal_func=%b",
+                         $time, name, inst_20, halt, illegal_op, illegal_func);
             end
         end
     endtask
@@ -102,7 +129,23 @@ module tb_main_decoder;
         chk(`INST_BRANCH,3'b111,1,2'b00,0,0,0,`IMMSRC_B,0,`ALU_OP_PASSB,0,0,0,0,0,"BGEU");
         chk(`INST_JALR,3'b000,0,2'b10,0,0,1,`IMMSRC_I,1,`ALU_OP_PASSB,0,1,1,0,0,"JALR valid");
         chk(`INST_JAL,3'b000,0,2'b10,0,0,0,`IMMSRC_J,1,`ALU_OP_PASSB,0,1,0,0,0,"JAL");
-        chk(7'b0001111,3'b000,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,1,0,"UNKNOWN OPCODE");
+        chk(7'b1111111,3'b000,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,1,0,"UNKNOWN OPCODE");
+        chk(`INST_MISCMEM,3'b000,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,0,0,"FENCE");
+        chk(`INST_MISCMEM,3'b001,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,0,0,"FENCE.I");
+        chk(`INST_MISCMEM,3'b010,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,1,0,"ILLEGAL MISC-MEM FUNCT3");
+        chk_system_halt(1'b0,2'b01,1'b0,"ECALL");
+        chk_system_halt(1'b1,2'b10,1'b0,"EBREAK");
+        op = `INST_SYSTEM;
+        func3 = 3'b001;
+        inst_20 = 1'b0;
+        #1;
+        checks = checks + 16'd1;
+        if ((halt !== 2'b11) || (illegal_op !== 1'b0) ||
+            (illegal_func !== 1'b1)) begin
+            errors = errors + 16'd1;
+            $display("FAIL @%0t [CSR / ILLEGAL SYSTEM] halt=%b illegal_op=%b illegal_func=%b",
+                     $time, halt, illegal_op, illegal_func);
+        end
 
         chk(`INST_LOAD,3'b011,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,0,1,"ILLEGAL LOAD 011");
         chk(`INST_LOAD,3'b110,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,0,1,"ILLEGAL LOAD 110");

@@ -19,10 +19,10 @@ module tb_branch_unit;
 
     localparam [2:0] BR_BEQ  = 3'b000;
     localparam [2:0] BR_BNE  = 3'b001;
-    localparam [2:0] BR_BLT  = 3'b010;
-    localparam [2:0] BR_BGE  = 3'b011;
-    localparam [2:0] BR_BLTU = 3'b100;
-    localparam [2:0] BR_BGEU = 3'b101;
+    localparam [2:0] BR_BLT  = 3'b100;
+    localparam [2:0] BR_BGE  = 3'b101;
+    localparam [2:0] BR_BLTU = 3'b110;
+    localparam [2:0] BR_BGEU = 3'b111;
 
     branch_unit u_dut (
         .rs1_data  (rs1_data),
@@ -162,10 +162,9 @@ module tb_branch_unit;
         chk_cond(32'd0, 32'hFFFF_FFFF, BR_BLTU, 1'b1, "F:BLTU 0<4.29e9");
         chk_cond(32'd0, 32'hFFFF_FFFF, BR_BGEU, 1'b0, "F:BGEU 0>=4.29e9");
 
-
-        // 2. un_defined branch_op（110/111)
-        chk_cond(32'd5, 32'd5, 3'b110, 1'b0, "bop110 no take");
-        chk_cond(32'd5, 32'd5, 3'b111, 1'b0, "bop111 no take");
+        // 2. un_defined branch_op（010/011 是保留编码）
+        chk_cond(32'd5, 32'd5, 3'b010, 1'b0, "bop010 no take");
+        chk_cond(32'd5, 32'd5, 3'b011, 1'b0, "bop011 no take");
 
         // 3. branch=0 , taken= 0
         chk_none(32'd5,          32'd5,          BR_BEQ, "none 5==5 beq");

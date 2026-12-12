@@ -25,6 +25,7 @@ module control_unit(
     input [6:0] op,
     input [14:12] func3,
     input [6:0] func7,      //fucn7，risc32i仅使用fucn7的第6位
+    input inst_20,          //inst[20]
 
     output [1:0] result_src,      //2'b00: alu result; 2'b01: RAM data; 2'b10, pc+4
     output mem_write,       //active high
@@ -39,15 +40,20 @@ module control_unit(
     output jalr,            //active high
     output is_branch,       //active high
     output [2:0] branch_op, //refer to defines.vh
-    output illegal_inst
+    output illegal_inst,
+    output halt,            //active high, stops fetch for halt instructions
+    output [1:0] halt_code
 );  
 
 wire [1:0] alu_op;
 wire illegal_op;
 wire illegal_func_main;
+wire [1:0] decoder_halt_code;
 main_decoder U1 (
     .op(op),
     .func3(func3),
+    .inst_20(inst_20),
+
     .branch(is_branch),
     .result_src(result_src),
     .mem_write(mem_write),
@@ -60,7 +66,8 @@ main_decoder U1 (
     .jump(jump),
     .jalr(jalr),
     .illegal_op(illegal_op),
-    .illegal_func(illegal_func_main)
+    .illegal_func(illegal_func_main),
+    .halt(decoder_halt_code)
 );
 wire illegal_func_alu;
 alu_decoder U2 (
@@ -74,6 +81,8 @@ alu_decoder U2 (
 
 
 assign illegal_inst = illegal_func_main| illegal_func_alu | illegal_op;
+assign halt = illegal_inst | (|decoder_halt_code);
+assign halt_code = illegal_inst ? 2'b11 : decoder_halt_code;
 assign lsu_func3 = func3;
 assign branch_op = func3;
 
