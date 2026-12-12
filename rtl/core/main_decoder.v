@@ -286,7 +286,7 @@ module main_decoder (
                 alu_srcB = 1'b0;
                 imm_src = `IMMSRC_0;
                 reg_write = 1'b0;
-                alu_op = `ALU_OP_ERROR;
+                alu_op = `ALU_OP_PASSB;
                 lsu_read = 1'b0;
                 jump = 1'b0;
                 jalr = 1'b0;
@@ -302,7 +302,7 @@ module main_decoder (
                 alu_srcB = 1'b0;
                 imm_src = `IMMSRC_0;
                 reg_write = 1'b0;
-                alu_op = `ALU_OP_ERROR;
+                alu_op = `ALU_OP_PASSB;
                 lsu_read = 1'b0;
                 jump = 1'b0;
                 jalr = 1'b0;
@@ -338,7 +338,7 @@ module main_decoder (
                 alu_srcB = 1'b0;
                 imm_src = `IMMSRC_0;
                 reg_write = 1'b0;
-                alu_op = `ALU_OP_ERROR;
+                alu_op = `ALU_OP_PASSB;
                 lsu_read = 1'b0;
                 jump = 1'b0;
                 jalr = 1'b0;
