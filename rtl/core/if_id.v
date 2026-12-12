@@ -1,0 +1,36 @@
+`timescale 1ns/1ps
+module if_id(
+    input wire if_valid,
+    input wire [31:0]if_pc,
+    input wire [31:0]if_pc_plus4,
+    input wire [31:0]if_inst,
+    input wire clk,
+    input wire rst,//synchronous reset
+    input wire flush,
+    input wire stall,
+    output reg [31:0]if_id_pc,
+    output reg [31:0]if_id_pc_plus4,
+    output wire [31:0]if_id_inst,
+    output reg if_id_valid
+
+);
+assign  if_id_inst   =  if_inst;
+always@(posedge clk)begin
+    if(rst)begin
+        if_id_valid     <=  1'b0;
+        if_id_pc        <=  32'b0;
+        if_id_pc_plus4  <=  32'b0;
+    end else begin
+        //valid：flush > stall > input
+        if(flush)       if_id_valid <=  1'b0;
+        else if(stall)  if_id_valid <=  if_id_valid;
+        else            if_id_valid <=  if_valid;
+
+        // data：froze when stall or flush
+        if(!stall && !flush)begin
+        if_id_pc        <=  if_pc;
+        if_id_pc_plus4  <=  if_pc_plus4;
+        end
+    end
+end
+endmodule

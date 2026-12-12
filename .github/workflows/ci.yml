@@ -27,3 +27,63 @@ jobs:
 
       - name: Test
         run: make test
+
+  # 软件层（newlib）。
+  # 注意：ubuntu 的 gcc-riscv64-unknown-elf 不带 newlib（实测 -print-file-name=libc.a
+  # 直接返回 "libc.a"），所以这里用 xpack 的工具链，按版本缓存。
+  software:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+
+    env:
+      TC_VERSION: 15.2.0-1
+      TC_NAME: xpack-riscv-none-elf-gcc-15.2.0-1-linux-x64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache toolchain
+        id: tc-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/xpack-riscv
+          key: ${{ env.TC_NAME }}
+
+      - name: Install toolchain (newlib)
+        if: steps.tc-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -L --fail --retry 3 -o /tmp/tc.tar.gz \
+            "https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v${TC_VERSION}/${TC_NAME}.tar.gz"
+          mkdir -p "$HOME/xpack-riscv"
+          tar -xzf /tmp/tc.tar.gz -C "$HOME/xpack-riscv" --strip-components=1
+          rm -f /tmp/tc.tar.gz
+
+      - name: Add toolchain to PATH
+        run: echo "$HOME/xpack-riscv/bin" >> "$GITHUB_PATH"
+
+      - name: Verify newlib + rv32i multilib
+        run: |
+          riscv-none-elf-gcc --version | head -1
+          lib=$(riscv-none-elf-gcc -march=rv32i -mabi=ilp32 -print-file-name=libc.a)
+          echo "libc.a -> $lib"
+          case "$lib" in
+            /*) ;;
+            *) echo "::error::工具链缺少 rv32i/ilp32 的 libc"; exit 1 ;;
+          esac
+
+      - name: Build software
+        run: make -C sw CROSS=riscv-none-elf-
+
+      - name: Size budget
+        run: make -C sw check CROSS=riscv-none-elf-
+
+      - name: Upload image
+        uses: actions/upload-artifact@v4
+        with:
+          name: sw-image
+          path: |
+            sw/build/main.hex
+            sw/build/main.elf
+            sw/build/main.map
+          if-no-files-found: error
