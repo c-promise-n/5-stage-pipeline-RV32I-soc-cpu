@@ -16,8 +16,10 @@
 - `branch_op`：直接等于指令 `func3`，由 `branch_unit` 判断分支类型。
 - `lsu_func3`：直接等于指令 `func3`。
 - `illegal_op`：主译码器无法识别 opcode 时为高。
-- 主译码器的 `illegal_func`：LOAD、STORE、BRANCH 或 JALR 的 `func3` 不合法时为高。
+- 主译码器的 `illegal_func`：LOAD、STORE、BRANCH、JALR、SYSTEM 或 MISC-MEM 的功能编码不支持时为高。
 - `illegal_inst`：`illegal_op`、主译码器的 `illegal_func` 或 ALU 译码器的 `illegal_func` 任一为高时置高。
+- `halt`：高电平有效的停机请求；ECALL、EBREAK 及任何非法指令均置高。
+- `halt_code`：`00` 表示正常执行，`01` 表示 ECALL，`10` 表示 EBREAK，`11` 表示非法指令（包括不支持的 CSR/system 编码）。
 - 控制单元接收完整的 `func7`，但 ALU 译码器目前只使用 `func7[5]` 区分 SUB/SRA 与 ADD/SRL；其他 `func7` 位没有合法性校验。
 
 ## 2. 主控制表
@@ -41,7 +43,23 @@
 
 未知 opcode 会将 `illegal_op` 置高，并将控制信号设为默认安全值。
 
-## 3. ALU 控制表
+## 3. 停机与系统指令
+
+| 指令 / 编码 | `halt` | `halt_code` | `illegal_inst` | 其他控制 |
+|---|---:|---:|---:|---|
+| ECALL（SYSTEM，`func3=000`，`inst[20]=0`） | `1` | `01` | `0` | 写寄存器、写内存和 LSU 读均关闭 |
+| EBREAK（SYSTEM，`func3=000`，`inst[20]=1`） | `1` | `10` | `0` | 写寄存器、写内存和 LSU 读均关闭 |
+| CSR / 不支持的 SYSTEM（`func3!=000`） | `1` | `11` | `1` | 副作用控制关闭 |
+| 其他非法指令（含非法 `func3`、未知 opcode） | `1` | `11` | `1` | 副作用控制关闭 |
+| FENCE（MISC-MEM，`func3=000`） | `0` | `00` | `0` | 全零安全控制，相当于 NOP |
+| FENCE.I（MISC-MEM，`func3=001`） | `0` | `00` | `0` | 全零安全控制，相当于 NOP |
+| 其他 MISC-MEM `func3` | `1` | `11` | `1` | 副作用控制关闭 |
+
+`control_unit` 的 `halt` 是停机使能，`halt_code` 是独立的 2 位原因编码。非法功能码或非法 ALU 编码会在控制单元汇总后覆盖原因码为 `11`，从而保证所有 `illegal_inst` 都会触发停机。
+
+当前 SYSTEM 译码只检查 `func3` 和 `inst[20]` 来区分 ECALL/EBREAK，没有校验 SYSTEM 指令其余立即数字段；因此其他 `func3=000` 编码也可能被归类为 ECALL 或 EBREAK。MISC-MEM 译码同样只按 `func3` 接受 FENCE/FENCE.I，未检查它们的其他保留字段。
+
+## 4. ALU 控制表
 
 `alu_op` 为译码器内部编码，见 [`defines.vh`](../rtl/core/defines.vh)：`00` ERROR、`01` ADD、`10` OP、`11` PASS-B。`func3` 和 `func7[5]` 用于 `10` 类的运算。
 
@@ -63,7 +81,7 @@
 
 当前 ALU 译码器的 `func3` 为完整 3 位宽，`alu_op=10` 时所有 8 种取值均有对应运算，因此没有未覆盖的 `func3` 编码可触发该模块的非法功能码分支。当前非法功能码输出主要用于 `alu_op=00` 等默认情况；这并不代表已完成 `func7` 合法性检查。
 
-## 4. 分支与跳转控制
+## 5. 分支与跳转控制
 
 条件分支由 [`branch_unit.v`](../rtl/core/branch_unit.v) 独立执行：
 
@@ -83,7 +101,7 @@
 - 条件分支：仅在 `is_branch=1` 时，由 `branch_op` 和 RS1/RS2 的比较结果决定是否跳转。
 - JAL/JALR 写回的返回地址为 `PC+4`，由 `result_src=10` 的写回通路选择。
 
-## 5. LSU 控制表
+## 6. LSU 控制表
 
 `lsu_func3` 等于指令的 `func3`；写使能由 `mem_write` 提供：
 

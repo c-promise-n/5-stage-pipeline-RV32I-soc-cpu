@@ -25,6 +25,7 @@
 module main_decoder (
     input [6:0] op,
     input [2:0] func3,
+    input inst_20,          //inst[20], to tell diff between ECALL and EBREAK
     
     output reg branch,      //active high
     output reg [1:0] result_src,
@@ -48,7 +49,8 @@ module main_decoder (
     output reg jalr,        //active high. if JALR, active
 
     output reg illegal_op,  //active high
-    output reg illegal_func //active high
+    output reg illegal_func,//active high
+    output reg [1:0] halt         //active high
 );
     always @(*) begin
         case (op)
@@ -70,6 +72,7 @@ module main_decoder (
                 jump = 1'b0;
                 jalr = 1'b0;
                 illegal_func = 1'b1;
+                halt = 2'b11;
             end else begin
                 branch = 1'b0;
                 result_src = 2'b01;
@@ -83,6 +86,7 @@ module main_decoder (
                 jump = 1'b0;
                 jalr = 1'b0;
                 illegal_func = 1'b0;
+                halt = 2'b00;
             end
         end
 
@@ -100,6 +104,7 @@ module main_decoder (
             jalr = 1'b0;
             illegal_op = 1'b0;
             illegal_func = 1'b0;
+            halt = 2'b00;
         end
 
         `INST_AUIPC: begin
@@ -116,6 +121,7 @@ module main_decoder (
             jalr = 1'b0;
             illegal_op = 1'b0;
             illegal_func = 1'b0;
+            halt = 2'b00;
         end
 
         `INST_STORE: begin
@@ -136,6 +142,7 @@ module main_decoder (
                 jump = 1'b0;
                 jalr = 1'b0;
                 illegal_func = 1'b0;
+                halt = 2'b00;
             end else begin
                 branch = 1'b0;
                 result_src = 2'b00;
@@ -149,6 +156,7 @@ module main_decoder (
                 jump = 1'b0;
                 jalr = 1'b0;
                 illegal_func = 1'b1;
+                halt = 2'b11;
             end
         end
 
@@ -166,6 +174,7 @@ module main_decoder (
             jalr = 1'b0;
             illegal_op = 1'b0;
             illegal_func = 1'b0;
+            halt = 2'b00;
         end
 
         `INST_LUI: begin
@@ -182,6 +191,7 @@ module main_decoder (
             jalr = 1'b0;
             illegal_op = 1'b0;
             illegal_func = 1'b0;
+            halt = 2'b00;
         end
 
         `INST_BRANCH: begin
@@ -201,6 +211,7 @@ module main_decoder (
                 jump = 1'b0;
                 jalr = 1'b0;
                 illegal_func = 1'b1;
+                halt = 2'b11;
             end else begin
                 branch = 1'b1;
                 result_src = 2'b00;
@@ -214,6 +225,7 @@ module main_decoder (
                 jump = 1'b0;
                 jalr = 1'b0;
                 illegal_func = 1'b0;
+                halt = 2'b00;
             end
         end
 
@@ -232,6 +244,7 @@ module main_decoder (
                 jump = 1'b1;
                 jalr = 1'b1;
                 illegal_func = 1'b0;
+                halt = 2'b00;
             end else begin
                 branch = 1'b0;
                 result_src = 2'b00;
@@ -245,6 +258,7 @@ module main_decoder (
                 jump = 1'b0;
                 jalr = 1'b0;
                 illegal_func = 1'b1;
+                halt = 2'b11;
             end
         end
         `INST_JAL: begin
@@ -261,7 +275,95 @@ module main_decoder (
             jalr = 1'b0;
             illegal_op = 1'b0;
             illegal_func = 1'b0;
+            halt = 2'b00;
         end
+        `INST_SYSTEM: begin
+            if (func3 == `FUNC3_C_SYSTEM) begin
+                if (inst_20) begin
+                branch = 1'b0;
+                result_src = 2'b00;
+                mem_write = 1'b0;
+                alu_srcA = 1'b0;
+                alu_srcB = 1'b0;
+                imm_src = `IMMSRC_0;
+                reg_write = 1'b0;
+                alu_op = `ALU_OP_PASSB;
+                lsu_read = 1'b0;
+                jump = 1'b0;
+                jalr = 1'b0;
+                illegal_op = 1'b0;
+                illegal_func = 1'b0;
+                halt = 2'b10;
+                end
+                else begin
+                branch = 1'b0;
+                result_src = 2'b00;
+                mem_write = 1'b0;
+                alu_srcA = 1'b0;
+                alu_srcB = 1'b0;
+                imm_src = `IMMSRC_0;
+                reg_write = 1'b0;
+                alu_op = `ALU_OP_PASSB;
+                lsu_read = 1'b0;
+                jump = 1'b0;
+                jalr = 1'b0;
+                illegal_op = 1'b0;
+                illegal_func = 1'b0;
+                halt = 2'b01;
+                end
+            end
+            else begin
+                branch = 1'b0;
+                result_src = 2'b00;
+                mem_write = 1'b0;
+                alu_srcA = 1'b0;
+                alu_srcB = 1'b0;
+                imm_src = `IMMSRC_0;
+                reg_write = 1'b0;
+                alu_op = `ALU_OP_ERROR;
+                lsu_read = 1'b0;
+                jump = 1'b0;
+                jalr = 1'b0;
+                illegal_op = 1'b0;
+                illegal_func = 1'b1;
+                halt = 2'b11;
+            end
+        end
+
+        `INST_MISCMEM: begin
+            if (func3 == `FUNC3_C_MISCMEM_1 | func3 == `FUNC3_C_MISCMEM_2) begin
+                branch = 1'b0;
+                result_src = 2'b00;
+                mem_write = 1'b0;
+                alu_srcA = 1'b0;
+                alu_srcB = 1'b0;
+                imm_src = `IMMSRC_0;
+                reg_write = 1'b0;
+                alu_op = `ALU_OP_PASSB;
+                lsu_read = 1'b0;
+                jump = 1'b0;
+                jalr = 1'b0;
+                illegal_op = 1'b0;
+                illegal_func = 1'b0;
+                halt = 2'b00;
+            end else begin
+                branch = 1'b0;
+                result_src = 2'b00;
+                mem_write = 1'b0;
+                alu_srcA = 1'b0;
+                alu_srcB = 1'b0;
+                imm_src = `IMMSRC_0;
+                reg_write = 1'b0;
+                alu_op = `ALU_OP_ERROR;
+                lsu_read = 1'b0;
+                jump = 1'b0;
+                jalr = 1'b0;
+                illegal_op = 1'b0;
+                illegal_func = 1'b1;
+                halt = 2'b11;
+            end
+        end
+
         default: begin
             branch = 1'b0;
             result_src = 2'b00;
@@ -276,6 +378,7 @@ module main_decoder (
             jalr = 1'b0;
             illegal_op = 1'b1;
             illegal_func = 1'b0;
+            halt = 2'b11;
         end
         endcase
 

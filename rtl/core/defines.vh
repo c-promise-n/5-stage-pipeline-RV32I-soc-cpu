@@ -48,6 +48,8 @@
 `define INST_BRANCH 7'b1100011 //条件分支
 `define INST_JALR 7'b1100111   //间接跳转并链接（Jump and Link Register）
 `define INST_JAL 7'b1101111    //直接跳转并链接（Jump and Link）
+`define INST_SYSTEM 7'b1110011
+`define INST_MISCMEM 7'b0001111
 
 //译码器内部ALU_OP（与ALU单元无关）
 `define ALU_OP_ERROR 2'b00
@@ -56,7 +58,7 @@
 `define ALU_OP_PASSB 2'b11
 
 
-//错误的func3值
+//错误/正确的func3值
 `define FUNC3_E_LOAD_1 3'b011
 `define FUNC3_E_LOAD_2 3'b110
 `define FUNC3_E_LOAD_3 3'b111
@@ -69,4 +71,10 @@
 `define FUNC3_E_BRANCH_2 3'b011
 
 `define FUNC3_C_JALR 3'b000
+
+`define FUNC3_C_SYSTEM 3'b000
+
+`define FUNC3_C_MISCMEM_1 3'b000
+`define FUNC3_C_MISCMEM_2 3'b001
+
 `endif
