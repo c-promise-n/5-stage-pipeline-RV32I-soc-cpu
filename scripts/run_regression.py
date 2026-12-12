@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+"""跑 tb/ 下所有 tb_*.v。
+
+判定一条 TB 通过的条件（三条同时满足）：
+  1. 编译返回码为 0；
+  2. 运行返回码为 0；
+  3. 输出里出现 "PASS"，且不出现 "FAIL"。
+
+第 3 条是关键：TB 用 `$display("FAIL: ...")` 报错、然后 `$finish`，
+而 `$finish` 的退出码永远是 0。只看返回码的话，所有失败的 TB 都会显示成通过。
+"""
 
 import subprocess
 import sys
@@ -35,6 +45,9 @@ SPECIAL = {
     # },
 }
 
+PASS_KEY = "PASS"
+FAIL_KEY = "FAIL"
+
 
 def include_args():
     args = []
@@ -43,9 +56,32 @@ def include_args():
     return args
 
 
-def run(cmd, timeout=120):
+def run(cmd, timeout=300):
     print("+", " ".join(str(c) for c in cmd), flush=True)
-    return subprocess.run(cmd, cwd=ROOT, text=True, timeout=timeout)
+    return subprocess.run(
+        cmd,
+        cwd=ROOT,
+        text=True,
+        timeout=timeout,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+
+
+def tail(text, n=3):
+    lines = [ln for ln in (text or "").splitlines() if ln.strip()]
+    return "\n".join(lines[-n:])
+
+
+def judge(out):
+    """返回失败原因；None 表示通过。"""
+    if out is None:
+        return "no output"
+    if FAIL_KEY in out:
+        return "output contains FAIL"
+    if PASS_KEY not in out:
+        return "output has no PASS line"
+    return None
 
 
 def sources_for(tb: Path):
@@ -62,7 +98,8 @@ def main():
         print("No tb/**/tb_*.v found")
         return 1
 
-    failed = []
+    failed = []   # [(name, reason)]
+    passed = []
 
     for tb in TB_FILES:
         name = tb.stem
@@ -80,12 +117,12 @@ def main():
         try:
             result = run(compile_cmd)
         except subprocess.TimeoutExpired:
-            print(f"TIMEOUT compiling {name}", flush=True)
-            failed.append(name)
+            failed.append((name, "compile timeout"))
             continue
 
         if result.returncode != 0:
-            failed.append(name)
+            print(tail(result.stdout, 6), flush=True)
+            failed.append((name, f"compile failed (rc={result.returncode})"))
             continue
 
         run_cmd = ["vvp", str(vvp)] + run_args_for(tb)
@@ -93,19 +130,32 @@ def main():
         try:
             result = run(run_cmd)
         except subprocess.TimeoutExpired:
-            print(f"TIMEOUT running {name}", flush=True)
-            failed.append(name)
+            failed.append((name, "run timeout"))
             continue
 
-        if result.returncode != 0:
-            failed.append(name)
+        out = result.stdout or ""
+        print(tail(out), flush=True)
+
+        reason = judge(out)
+        if reason is None and result.returncode != 0:
+            reason = f"run failed (rc={result.returncode})"
+
+        if reason is None:
+            passed.append(name)
+        else:
+            failed.append((name, reason))
 
     print()
+    for name, reason in failed:
+        print(f"FAIL {name}: {reason}")
+
+    total = len(TB_FILES)
+    print(f"{len(passed)}/{total} passed")
+
     if failed:
-        print("FAILED:", ", ".join(failed))
         return 1
 
-    print(f"ALL {len(TB_FILES)} TESTS PASSED")
+    print(f"ALL {total} TESTS PASSED")
     return 0
 
 
