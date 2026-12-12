@@ -132,7 +132,7 @@ module tb_main_decoder;
         chk(7'b1111111,3'b000,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,1,0,"UNKNOWN OPCODE");
         chk(`INST_MISCMEM,3'b000,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,0,0,"FENCE");
         chk(`INST_MISCMEM,3'b001,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,0,0,"FENCE.I");
-        chk(`INST_MISCMEM,3'b010,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,1,0,"ILLEGAL MISC-MEM FUNCT3");
+        chk(`INST_MISCMEM,3'b010,0,2'b00,0,0,0,`IMMSRC_0,0,`ALU_OP_ERROR,0,0,0,0,1,"ILLEGAL MISC-MEM FUNCT3");
         chk_system_halt(1'b0,2'b01,1'b0,"ECALL");
         chk_system_halt(1'b1,2'b10,1'b0,"EBREAK");
         op = `INST_SYSTEM;
