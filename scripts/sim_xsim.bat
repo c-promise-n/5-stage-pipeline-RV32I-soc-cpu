@@ -4,7 +4,7 @@ REM  Local simulation with Vivado xsim (fallback when iverilog
 REM  is not installed). CI uses `make test` with iverilog.
 REM
 REM  Usage: run from repo root ->  scripts\sim_xsim.bat
-REM  Pass criteria: four "PASS" lines, exit code 0
+REM  Pass criteria: six "PASS" lines, exit code 0
 REM
 REM  NOTE: keep this file ASCII-only. cmd.exe parses .bat with
 REM        the system code page (936 on zh-CN Windows), UTF-8
@@ -32,7 +32,7 @@ if not exist rtl\core\mem_stage.v (
     exit /b 1
 )
 
-call xvlog.bat rtl\core\dmem.v rtl\core\lsu.v rtl\core\bus.v rtl\core\wb_mux.v rtl\core\mem_stage.v tb\testbench\tb_lsu.v tb\testbench\tb_bus.v tb\testbench\tb_wb_mux.v tb\testbench\tb_mem_stage.v
+call xvlog.bat rtl\core\unified_ram.v rtl\core\lsu_addr.v rtl\core\load_ext.v rtl\core\bus.v rtl\core\wb_mux.v rtl\core\mem_stage.v rtl\core\mem_wb.v rtl\core\wb_stage.v rtl\core\exit_reg.v tb\testbench\tb_lsu.v tb\testbench\tb_bus.v tb\testbench\tb_wb_mux.v tb\testbench\tb_mem_stage.v tb\testbench\tb_mem_wb.v tb\testbench\tb_exit_reg.v
 if errorlevel 1 goto :err
 
 echo.
@@ -61,6 +61,20 @@ echo ############ tb_mem_stage ############
 call xelab.bat -debug typical tb_mem_stage -s sim_mem >nul
 if errorlevel 1 goto :err
 call xsim.bat sim_mem -R
+if errorlevel 1 goto :err
+
+echo.
+echo ############ tb_mem_wb ############
+call xelab.bat -debug typical tb_mem_wb -s sim_memwb >nul
+if errorlevel 1 goto :err
+call xsim.bat sim_memwb -R
+if errorlevel 1 goto :err
+
+echo.
+echo ############ tb_exit_reg ############
+call xelab.bat -debug typical tb_exit_reg -s sim_exit >nul
+if errorlevel 1 goto :err
+call xsim.bat sim_exit -R
 if errorlevel 1 goto :err
 
 exit /b 0

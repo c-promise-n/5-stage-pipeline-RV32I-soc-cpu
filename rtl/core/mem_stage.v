@@ -1,138 +1,100 @@
 //=============================================================================
 //  File    : mem_stage.v
 //  Module  : mem_stage
-//  Brief   : MEM + WB 两级子系统，封装 lsu / bus / dmem / wb_mux
+//  Brief   : MEM 级（访问地址生成 + 总线译码）
 //  Author  : 边思源
-//  Rev     : 1.0                                          2026-11-23
+//  Rev     : 4.0                                          2026-12-15
 //-----------------------------------------------------------------------------
-//  数据通路
-//    EX 输出的访存地址进入 lsu，转换成字地址、字节写使能与对齐后的写数据；
-//    bus 按地址译码将请求分发到 dmem 或 mmio；读回数据经 wb_mux 选择后输出。
+//  本模块为纯组合逻辑；unified_ram 由顶层例化。
 //
-//  职责边界
-//    - 本模块不产生控制信号（MemRead / MemWrite / RegWrite / wb_sel 由控制单元给出）
-//    - 不实现寄存器堆（由 B 组提供），仅输出 wb_en / wb_rd / wb_data
-//    - 不实现外设寄存器（由 B 组提供），仅输出 mmio_* 端口
-//    - 不处理 x0 写入屏蔽，由寄存器堆负责
-//
-//  单周期版本：无 MEM/WB 流水线寄存器。
+//  顶层连线：
+//    EX/MEM（B 组 ex_mem）-> mem_stage：
+//      ex_mem_valid -> valid；ex_mem_pc_plus4 -> pc_plus4；
+//      ex_mem_alu_result -> alu_result；ex_mem_store_data -> store_data；
+//      ex_mem_rd -> rd；ex_mem_funct3 -> funct3；
+//      ex_mem_ctrl_reg_write -> reg_write；ex_mem_ctrl_mem_write -> mem_write；
+//      ex_mem_ctrl_wb_sel -> wb_sel
+//    mem_stage -> mem_wb：mem_valid/mem_pc_plus4/mem_alu_result/mem_rd/
+//      mem_funct3/mem_reg_write/mem_wb_sel
+//    ram_* -> unified_ram 数据口 B；uart_* -> uart_top；exit_* -> exit_reg。
 //=============================================================================
 `timescale 1ns/1ps
 
-module mem_stage #(
-    parameter integer DMEM_WORDS = 1024,   // 数据存储器字数
-    parameter         DMEM_INIT  = ""      // 数据存储器初始化文件
-) (
-    input  wire        clk,                // 时钟
+module mem_stage (
+    // 来自 EX/MEM 寄存器
+    input  wire        valid,
+    input  wire [31:0] pc_plus4,
+    input  wire [31:0] alu_result,
+    input  wire [31:0] store_data,
+    input  wire [4:0]  rd,
+    input  wire [2:0]  funct3,
+    input  wire        reg_write,
+    input  wire        mem_write,
+    input  wire [1:0]  wb_sel,
 
-    // EX 阶段输入
-    input  wire [31:0] alu_result,         // 访存地址或运算结果
-    input  wire [31:0] store_data,         // rs2 数据
-    input  wire [2:0]  funct3,             // 指令 funct3
-    input  wire        mem_read,           // load 指示
-    input  wire        mem_write,          // store 指示
-    input  wire [4:0]  rd,                 // 目标寄存器
-    input  wire        reg_write,          // 寄存器写使能
-    input  wire [31:0] pc_plus4,           // PC + 4
-    input  wire [1:0]  wb_sel,             // 写回源选择
+    // 统一 RAM 数据口 B（写/地址）
+    output wire [31:0] ram_addr,
+    output wire [31:0] ram_wdata,
+    output wire [3:0]  ram_wstrb,
+    output wire        ram_we,
 
-    // 写回接口（至寄存器堆）
-    output wire        wb_en,
-    output wire [4:0]  wb_rd,
-    output wire [31:0] wb_data,
+    // UART 写口
+    output wire [31:0] uart_addr,
+    output wire [31:0] uart_wdata,
+    output wire [3:0]  uart_wstrb,
+    output wire        uart_we,
 
-    // MMIO 接口（至外设）
-    output wire [31:0] mmio_addr,
-    output wire [31:0] mmio_wdata,
-    output wire [3:0]  mmio_wstrb,
-    output wire        mmio_we,
-    output wire        mmio_re,
-    input  wire [31:0] mmio_rdata
+    // 退出寄存器
+    output wire        exit_we,
+    output wire [3:0]  exit_wstrb,
+    output wire [31:0] exit_wdata,
+
+    // 送往 MEM/WB 寄存器
+    output wire        mem_valid,
+    output wire [31:0] mem_pc_plus4,
+    output wire [31:0] mem_alu_result,
+    output wire [4:0]  mem_rd,
+    output wire [2:0]  mem_funct3,
+    output wire        mem_reg_write,
+    output wire [1:0]  mem_wb_sel
 );
 
-    // LSU <-> BUS
-    wire [31:0] mem_addr;
-    wire [31:0] mem_wdata;
-    wire [31:0] mem_rdata;
-    wire [3:0]  mem_wstrb;
-    wire [31:0] load_data;
-
-    // BUS <-> DMEM
-    wire [31:0] dmem_addr;
-    wire [31:0] dmem_wdata;
-    wire [31:0] dmem_rdata;
-    wire [3:0]  dmem_wstrb;
-    wire        dmem_we;
-
-    //---------------------------------------------------------------------
-    // LSU：地址转换与数据对齐
-    //---------------------------------------------------------------------
-    lsu u_lsu (
+    wire [31:0] addr;
+    wire [31:0] wdata;
+    wire [3:0]  wstrb;
+    lsu_addr u_lsu_addr (
         .addr       (alu_result),
         .store_data (store_data),
         .funct3     (funct3),
-        .mem_read   (mem_read),
-        .mem_write  (mem_write),
-        .mem_addr   (mem_addr),
-        .mem_wstrb  (mem_wstrb),
-        .mem_wdata  (mem_wdata),
-        .mem_rdata  (mem_rdata),
-        .load_data  (load_data)
+        .mem_addr   (addr),
+        .mem_wstrb  (wstrb),
+        .mem_wdata  (wdata)
     );
 
-    //---------------------------------------------------------------------
-    // BUS：地址译码与请求分发
-    //---------------------------------------------------------------------
     bus u_bus (
-        .addr       (mem_addr),
-        .wdata      (mem_wdata),
-        .wstrb      (mem_wstrb),
+        .addr       (addr),
+        .wdata      (wdata),
+        .wstrb      (wstrb),
         .we         (mem_write),
-        .re         (mem_read),
-        .rdata      (mem_rdata),
-        .dmem_addr  (dmem_addr),
-        .dmem_wdata (dmem_wdata),
-        .dmem_wstrb (dmem_wstrb),
-        .dmem_we    (dmem_we),
-        .dmem_rdata (dmem_rdata),
-        .mmio_addr  (mmio_addr),
-        .mmio_wdata (mmio_wdata),
-        .mmio_wstrb (mmio_wstrb),
-        .mmio_we    (mmio_we),
-        .mmio_re    (mmio_re),
-        .mmio_rdata (mmio_rdata)
+        .ram_addr   (ram_addr),
+        .ram_wdata  (ram_wdata),
+        .ram_wstrb  (ram_wstrb),
+        .ram_we     (ram_we),
+        .uart_addr  (uart_addr),
+        .uart_wdata (uart_wdata),
+        .uart_wstrb (uart_wstrb),
+        .uart_we    (uart_we),
+        .exit_we    (exit_we),
+        .exit_wstrb (exit_wstrb),
+        .exit_wdata (exit_wdata)
     );
 
-    //---------------------------------------------------------------------
-    // DMEM：数据存储器
-    //---------------------------------------------------------------------
-    dmem #(
-        .WORDS     (DMEM_WORDS),
-        .INIT_FILE (DMEM_INIT)
-    ) u_dmem (
-        .clk   (clk),
-        .addr  (dmem_addr),
-        .wdata (dmem_wdata),
-        .wstrb (dmem_wstrb),
-        .we    (dmem_we),
-        .rdata (dmem_rdata)
-    );
-
-    //---------------------------------------------------------------------
-    // WB：写回数据选择
-    //---------------------------------------------------------------------
-    wb_mux u_wb_mux (
-        .alu_result (alu_result),
-        .mem_data   (load_data),
-        .pc_plus4   (pc_plus4),
-        .wb_sel     (wb_sel),
-        .wb_data    (wb_data)
-    );
-
-    //---------------------------------------------------------------------
-    // 直通信号
-    //---------------------------------------------------------------------
-    assign wb_en = reg_write;
-    assign wb_rd = rd;
+    assign mem_valid      = valid;
+    assign mem_pc_plus4   = pc_plus4;
+    assign mem_alu_result = alu_result;
+    assign mem_rd         = rd;
+    assign mem_funct3     = funct3;
+    assign mem_reg_write  = reg_write;
+    assign mem_wb_sel     = wb_sel;
 
 endmodule
