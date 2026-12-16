@@ -14,7 +14,7 @@ module if_id(
     output reg if_id_valid
 
 );
-assign  if_id_inst   =  if_inst;
+assign  if_id_inst   =  if_id_valid ? if_inst : 32'h0000_0013;
 always@(posedge clk)begin
     if(rst)begin
         if_id_valid     <=  1'b0;
