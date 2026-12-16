@@ -6,7 +6,7 @@
 //  Rev     : 4.0                                          2026-12-16
 //-----------------------------------------------------------------------------
 //  load_ext 直接使用 unified_ram 的同步输出寄存器或锁存的 UART 读数据。
-//  wb_sel 负责最终选择 ALU / load / PC+4；未映射 load 行为不做处理。
+//  wb_sel 负责最终选择 ALU / load / PC+4；未映射 load 行为返回0。
 //  顶层连线：
 //    wb_* 来自 mem_wb.wb_*；wb_from_uart/wb_uart_rdata 来自 mem_wb；
 //    ram_rdata 接 unified_ram.data_rdata；
@@ -32,7 +32,9 @@ module wb_stage (
     output wire [31:0] write_data
 );
 
-    wire [31:0] raw_load_data = wb_from_uart ? wb_uart_rdata : ram_rdata;
+    wire load_from_ram = (wb_sel == 2'b01) && (wb_alu_result[31:15] == 17'd0);
+    wire [31:0] raw_load_data = wb_from_uart ? wb_uart_rdata :
+                            load_from_ram ? ram_rdata : 32'b0;
     wire [31:0] load_data;
 
     load_ext u_load_ext (

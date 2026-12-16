@@ -18,7 +18,7 @@ module tb_bus;
 
     wire [31:0] ram_addr, ram_wdata, ram_rdata;
     wire [3:0]  ram_wstrb;
-    wire        ram_we;
+    wire        ram_we, ram_sel;
     wire [31:0] uart_addr, uart_wdata;
     wire [3:0]  uart_wstrb;
     wire        uart_we, uart_re;
@@ -30,7 +30,7 @@ module tb_bus;
     bus u_bus (
         .addr(addr), .wdata(wdata), .wstrb(wstrb), .we(we), .re(re),
         .ram_addr(ram_addr), .ram_wdata(ram_wdata),
-        .ram_wstrb(ram_wstrb), .ram_we(ram_we),
+        .ram_wstrb(ram_wstrb), .ram_we(ram_we), .ram_sel(ram_sel),
         .uart_addr(uart_addr), .uart_wdata(uart_wdata),
         .uart_wstrb(uart_wstrb), .uart_we(uart_we), .uart_re(uart_re),
         .exit_we(exit_we), .exit_wstrb(exit_wstrb), .exit_wdata(exit_wdata)

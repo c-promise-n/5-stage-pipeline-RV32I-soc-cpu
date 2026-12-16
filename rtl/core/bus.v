@@ -16,7 +16,7 @@
 //    bus 已由 mem_stage 内部例化，顶层无需再例化。
 //    单独使用时：addr/wdata/wstrb/we/re 来自访存控制；ram_* 接 unified_ram 数据口 B；
 //    uart_* 接 uart_top；uart_re 接 uart_top.bus_re；uart_rdata 来自 uart_top.rdata；
-//    exit_* 接 exit_reg。
+//    exit_* 接 exit_reg；ram_sel 供 mem_stage 判断 RAM 读等待。
 //=============================================================================
 `timescale 1ns/1ps
 
@@ -31,6 +31,7 @@ module bus (
     output wire [31:0] ram_wdata,
     output wire [3:0]  ram_wstrb,
     output wire        ram_we,
+    output wire ram_sel,
 
     output wire [31:0] uart_addr,
     output wire [31:0] uart_wdata,
@@ -55,6 +56,7 @@ module bus (
     assign ram_wdata = wdata;
     assign ram_wstrb = wstrb;
     assign ram_we    = we && sel_ram;
+    assign ram_sel = sel_ram;
 
     assign uart_addr  = {addr[31:2], 2'b00};
     assign uart_wdata = wdata;
