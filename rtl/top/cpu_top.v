@@ -7,7 +7,7 @@
 // Module Name: cpu_top
 // Project Name: digital-logic-homework
 // Description: 
-// Dependencies: defines.vh
+// Dependencies: 
 // 
 // Revision:
 //
@@ -147,14 +147,8 @@ wire [3:0]  mmio_wstrb;
 wire        mmio_we;
 wire        mmio_re;
 wire        mem_stall;
-wire        if_id_stall;
-wire        pc_write_final;
-wire        flush_if_id_hazard;
-wire        flush_if_id_final;
-wire        flush_id_ex_hazard;
-wire        flush_id_ex_final;
-wire        halt_detect;
-reg         halted;
+
+
 
 // ============================================================
 // WB stage signals
@@ -164,15 +158,24 @@ wire [31:0] mem_wb_wdata;
 // ============================================================
 // Pipeline control signals
 // ============================================================
-wire        stall_if_id;
+wire        pc_write_hazard;
+wire        halt_detect;
 wire        pc_write;
+reg         halt_reg;
+wire        halt_hazard;
+wire        flush_if_id_hazard;
+wire        flush_if_id;
+wire        flush_id_ex_hazard;
+wire        flush_id_ex;
+wire        stall_if_id;
+
 
 // IF
 pc_fetch U_PC (
     .clk(clk),
     .rst(rst),
     .pc_ctrl(ex_branch_taken),
-    .pc_write(pc_write_final),
+    .pc_write(pc_write),
     .pc_target(ex_branch_target),
     .pc_o(if_pc),
     .pc_plus4_o(if_pc_plus4)
@@ -190,7 +193,7 @@ if_id U_IF_ID (
     .if_inst(if_inst_data),
     .clk(clk),
     .rst(rst),
-    .flush(flush_if_id_final),
+    .flush(flush_if_id),
     .stall(if_id_stall),
     //output
     .if_id_pc(id_pc),
@@ -256,7 +259,7 @@ regfile U_REGFILE (
 id_ex U_ID_EX (
     .clk(clk),
     .rst(rst),
-    .flush(flush_id_ex_final),
+    .flush(flush_id_ex),
     .stall(mem_stall),
     .id_valid(id_valid),
     .id_pc(id_pc),
@@ -425,17 +428,21 @@ assign mem_wdata = mmio_wdata;
 assign mem_wstrb = mmio_wstrb;
 assign mem_stall = mem_valid & ~mem_ready;
 assign if_id_stall = stall_if_id | mem_stall;
-assign pc_write_final = pc_write & ~mem_stall & ~halted & ~halt_detect;
-assign flush_if_id_final = flush_if_id_hazard | halt_detect | halted;
-assign flush_id_ex_final = flush_id_ex_hazard & ~mem_stall;
+
+
+// hazard
+assign pc_write = pc_write_hazard & ~mem_stall;
+assign flush_if_id = flush_if_id_hazard & ~mem_stall;
+assign flush_id_ex = flush_id_ex_hazard & ~mem_stall;
 assign halt_detect = id_ctrl_valid_halt & ~ex_branch_taken;
 
 always @(posedge clk) begin
     if (rst)
-        halted <= 1'b0;
+        halt_reg <= 1'b0;
     else if (halt_detect)
-        halted <= 1'b1;
+        halt_reg <= 1'b1;
 end
+assign halt_hazard = halt_reg | halt_detect;
 
 hazard U_HAZARD (
     .id_ex_ctrl_mem_read(id_ex_mem_read_valid),
@@ -443,11 +450,11 @@ hazard U_HAZARD (
     .if_id_rs1_addr(id_valid ? id_rs1_addr : 5'd0),
     .if_id_rs2_addr(id_valid ? id_rs2_addr : 5'd0),
     .redirect(ex_branch_taken),
-    .halt(1'b0),
+    .halt(halt_hazard),
     .stall_if_id(stall_if_id),
     .flush_if_id(flush_if_id_hazard),
     .flush_id_ex(flush_id_ex_hazard),
-    .pc_write(pc_write)
+    .pc_write(pc_write_hazard)
 );
 
 endmodule
