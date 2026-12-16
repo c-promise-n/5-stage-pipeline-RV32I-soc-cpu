@@ -150,14 +150,19 @@ module tb_if_id;
         @(negedge clk);
         chk1(if_id_valid, 1'b0, "T5 if_valid=0");
 
-        // ---------------- T6 if_id_inst 组合透传 ----------------
-        if_inst = 32'hABCD_1234;
+        // ---------------- T6 if_id_inst：有效时透传，气泡时 NOP ----------------
+        if_valid = 1'b1;
+        if_inst  = 32'hABCD_1234;
+        @(negedge clk);                       // 让 if_id_valid 变成 1
+        if_inst = 32'hABCD_1234;              // 有效时再检查
         #1;
-        chk32(if_id_inst, 32'hABCD_1234, "T6 inst pass-through");
-        if_inst = 32'h0F0F_0F0F;
-        #1;
-        chk32(if_id_inst, 32'h0F0F_0F0F, "T6b inst pass-through");
+        chk32(if_id_inst, 32'hABCD_1234, "T6 valid inst pass");
 
+        if_valid = 1'b0;                      // 造一个气泡
+        @(negedge clk);                       // if_id_valid -> 0
+        if_inst = 32'h0F0F_0F0F;              // 气泡时不管输入是什么
+        #1;
+        chk32(if_id_inst, 32'h0000_0013, "T6b bubble -> NOP");
         // ---------------- T7 运行中复位 ----------------
         if_valid = 1'b1;
         rst = 1'b1;
