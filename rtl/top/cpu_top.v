@@ -109,7 +109,7 @@ wire [2:0]  ex_ctrl_branch_op;
 wire        ex_ctrl_jump;
 wire        ex_ctrl_jalr;
 wire        ex_ctrl_halt;
-wire        ex_ctrl_mem_read_valid;
+
 
 wire [1:0]  forward_rs1;
 wire [1:0]  forward_rs2;
@@ -318,16 +318,13 @@ id_ex U_ID_EX (
 
 //---------------------------------------
 // EX
-assign ex_ctrl_mem_read_valid = ex_valid & ex_ctrl_mem_read;
-assign ex_ctrl_reg_write_valid = ex_valid & ex_ctrl_reg_write;
-
 forward U_FORWARD (
     .ex_mem_rd(ex_mem_rd),
     .wb_rd(mem_wb_rd),
     .id_ex_rs1_addr(ex_rs1_addr),
     .id_ex_rs2_addr(ex_rs2_addr),
-    .ex_mem_ctrl_reg_write(ex_ctrl_reg_write_valid),
-    .ex_mem_ctrl_mem_read(ex_ctrl_mem_read_valid),
+    .ex_mem_ctrl_reg_write(ex_mem_ctrl_reg_write),
+    .ex_mem_ctrl_mem_read(ex_mem_ctrl_mem_read),
     .wb_en(wb_en),
     .forward_rs1(forward_rs1),
     .forward_rs2(forward_rs2),
@@ -389,8 +386,8 @@ ex_mem U_EX_MEM (
     .ex_store_data(ex_store_data),
     .ex_rd(ex_rd),
     .ex_funct3(ex_funct3),
-    .ex_ctrl_reg_write(ex_ctrl_reg_write_valid),
-    .ex_ctrl_mem_read(ex_ctrl_mem_read_valid),
+    .ex_ctrl_reg_write(ex_ctrl_reg_write),
+    .ex_ctrl_mem_read(ex_ctrl_mem_read),
     .ex_ctrl_mem_write(ex_ctrl_mem_write),
     .ex_ctrl_wb_sel(ex_ctrl_wb_sel),
     .ex_ctrl_halt(ex_ctrl_halt),
@@ -401,8 +398,8 @@ ex_mem U_EX_MEM (
     .ex_mem_store_data(ex_mem_store_data),
     .ex_mem_rd(ex_mem_rd),
     .ex_mem_funct3(ex_mem_funct3),
-    .ex_mem_ctrl_reg_write(ex_mem_ctrl_reg_write),
-    .ex_mem_ctrl_mem_read(ex_mem_ctrl_mem_read),
+    .ex_mem_ctrl_reg_write(ex_mem_valid & ex_mem_ctrl_reg_write),
+    .ex_mem_ctrl_mem_read(ex_mem_valid & ex_mem_ctrl_mem_read),
     .ex_mem_ctrl_mem_write(ex_mem_ctrl_mem_write),
     .ex_mem_ctrl_wb_sel(ex_mem_ctrl_wb_sel),
     .ex_mem_ctrl_halt(ex_mem_ctrl_halt)
