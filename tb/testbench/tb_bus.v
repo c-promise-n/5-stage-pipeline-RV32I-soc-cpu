@@ -14,25 +14,25 @@ module tb_bus;
 
     reg  [31:0] addr, wdata;
     reg  [3:0]  wstrb;
-    reg         we;
+    reg         we, re;
 
     wire [31:0] ram_addr, ram_wdata, ram_rdata;
     wire [3:0]  ram_wstrb;
     wire        ram_we;
     wire [31:0] uart_addr, uart_wdata;
     wire [3:0]  uart_wstrb;
-    wire        uart_we;
+    wire        uart_we, uart_re;
     wire        exit_we;
     wire [3:0]  exit_wstrb;
     wire [31:0] exit_wdata;
     wire [31:0] unused_if_rdata;
 
     bus u_bus (
-        .addr(addr), .wdata(wdata), .wstrb(wstrb), .we(we),
+        .addr(addr), .wdata(wdata), .wstrb(wstrb), .we(we), .re(re),
         .ram_addr(ram_addr), .ram_wdata(ram_wdata),
         .ram_wstrb(ram_wstrb), .ram_we(ram_we),
         .uart_addr(uart_addr), .uart_wdata(uart_wdata),
-        .uart_wstrb(uart_wstrb), .uart_we(uart_we),
+        .uart_wstrb(uart_wstrb), .uart_we(uart_we), .uart_re(uart_re),
         .exit_we(exit_we), .exit_wstrb(exit_wstrb), .exit_wdata(exit_wdata)
     );
 
@@ -63,14 +63,14 @@ module tb_bus;
     endtask
 
     task wr(input [31:0] a, input [31:0] d);
-        begin addr = a; wdata = d; wstrb = 4'hF; we = 1; #1; end
+        begin addr = a; wdata = d; wstrb = 4'hF; we = 1; re = 0; #1; end
     endtask
     task rd(input [31:0] a);
-        begin addr = a; wdata = 0; wstrb = 0; we = 0; #1; end
+        begin addr = a; wdata = 0; wstrb = 0; we = 0; re = 1; #1; end
     endtask
 
     initial begin
-        addr = 0; wdata = 0; wstrb = 0; we = 0;
+        addr = 0; wdata = 0; wstrb = 0; we = 0; re = 0;
         $display("=== tb_bus start ===");
 
         $display("case1: RAM 0x100");
@@ -101,12 +101,17 @@ module tb_bus;
         chk1(ram_we, 1'b0);
         chk1(exit_we, 1'b0);
         chk32(uart_addr, 32'h8000_0000);
-
-        $display("case5: 0x8000_0004 unmapped");
-        wr(32'h8000_0004, 32'h0000_00AB);
+        rd(32'h8000_0000);
+        chk1(uart_re, 1'b1);
         chk1(uart_we, 1'b0);
+
+        $display("case5: UART 0x8000_0004");
+        wr(32'h8000_0004, 32'h0000_00AB);
+        chk1(uart_we, 1'b1);
         chk1(ram_we, 1'b0);
         chk1(exit_we, 1'b0);
+        rd(32'h8000_0004);
+        chk1(uart_re, 1'b1);
 
         $display("case6: exit 0x8000_2010");
         wr(32'h8000_2010, 32'h0000_0005);
@@ -123,7 +128,7 @@ module tb_bus;
 
         $display("case8: UART byte write wstrb");
         addr = 32'h8000_0000; wdata = 32'h0000_00AB;
-        wstrb = 4'b0001; we = 1; #1;
+        wstrb = 4'b0001; we = 1; re = 0; #1;
         chk1(uart_we, 1'b1);
         chk32(uart_wstrb, 32'h0000_0001);
         chk32(uart_wdata, 32'h0000_00AB);

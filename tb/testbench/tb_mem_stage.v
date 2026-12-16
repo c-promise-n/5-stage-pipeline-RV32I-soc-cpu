@@ -17,15 +17,16 @@ module tb_mem_stage;
     reg  [31:0] pc_plus4, alu_result, store_data;
     reg  [4:0]  rd;
     reg  [2:0]  funct3;
-    reg         reg_write, mem_write;
+    reg         reg_write, mem_read, mem_write;
     reg  [1:0]  wb_sel;
+    reg  [31:0] uart_rdata;
 
     wire [31:0] ram_addr, ram_wdata, ram_rdata;
     wire [3:0]  ram_wstrb;
     wire        ram_we;
     wire [31:0] uart_addr, uart_wdata;
     wire [3:0]  uart_wstrb;
-    wire        uart_we;
+    wire        uart_we, uart_re;
     wire        exit_we;
     wire [3:0]  exit_wstrb;
     wire [31:0] exit_wdata;
@@ -39,6 +40,8 @@ module tb_mem_stage;
     wire [2:0]  mem_funct3;
     wire        mem_reg_write;
     wire [1:0]  mem_wb_sel;
+    wire        mem_from_uart;
+    wire [31:0] mem_uart_rdata;
 
     wire        wb_valid;
     wire [31:0] wb_pc_plus4, wb_alu_result;
@@ -46,6 +49,8 @@ module tb_mem_stage;
     wire [2:0]  wb_funct3;
     wire        wb_reg_write;
     wire [1:0]  wb_sel_out;
+    wire        wb_from_uart;
+    wire [31:0] wb_uart_rdata;
 
     wire        write_en;
     wire [4:0]  write_reg;
@@ -63,17 +68,20 @@ module tb_mem_stage;
         .valid(valid), .pc_plus4(pc_plus4),
         .alu_result(alu_result), .store_data(store_data),
         .rd(rd), .funct3(funct3), .reg_write(reg_write),
+        .mem_read(mem_read),
         .mem_write(mem_write),
         .wb_sel(wb_sel),
         .ram_addr(ram_addr), .ram_wdata(ram_wdata),
         .ram_wstrb(ram_wstrb), .ram_we(ram_we),
         .uart_addr(uart_addr), .uart_wdata(uart_wdata),
         .uart_wstrb(uart_wstrb), .uart_we(uart_we),
+        .uart_re(uart_re), .uart_rdata(uart_rdata),
         .exit_we(exit_we), .exit_wstrb(exit_wstrb), .exit_wdata(exit_wdata),
         .mem_valid(mem_valid), .mem_pc_plus4(mem_pc_plus4),
         .mem_alu_result(mem_alu_result), .mem_rd(mem_rd),
         .mem_funct3(mem_funct3), .mem_reg_write(mem_reg_write),
-        .mem_wb_sel(mem_wb_sel)
+        .mem_wb_sel(mem_wb_sel),
+        .mem_from_uart(mem_from_uart), .mem_uart_rdata(mem_uart_rdata)
     );
 
     mem_wb u_mem_wb (
@@ -82,10 +90,12 @@ module tb_mem_stage;
         .mem_alu_result(mem_alu_result), .mem_rd(mem_rd),
         .mem_funct3(mem_funct3), .mem_reg_write(mem_reg_write),
         .mem_wb_sel(mem_wb_sel),
+        .mem_from_uart(mem_from_uart), .mem_uart_rdata(mem_uart_rdata),
         .wb_valid(wb_valid), .wb_pc_plus4(wb_pc_plus4),
         .wb_alu_result(wb_alu_result), .wb_rd(wb_rd),
         .wb_funct3(wb_funct3), .wb_reg_write(wb_reg_write),
-        .wb_sel(wb_sel_out)
+        .wb_sel(wb_sel_out),
+        .wb_from_uart(wb_from_uart), .wb_uart_rdata(wb_uart_rdata)
     );
 
     wb_stage u_wb_stage (
@@ -93,6 +103,7 @@ module tb_mem_stage;
         .wb_alu_result(wb_alu_result), .wb_rd(wb_rd),
         .wb_funct3(wb_funct3), .wb_reg_write(wb_reg_write),
         .wb_sel(wb_sel_out),
+        .wb_from_uart(wb_from_uart), .wb_uart_rdata(wb_uart_rdata),
         .ram_rdata(ram_rdata),
         .write_en(write_en), .write_reg(write_reg),
         .write_data(write_data)
@@ -127,7 +138,7 @@ module tb_mem_stage;
         begin
             valid = 1'b1; pc_plus4 = 32'h0;
             alu_result = a; store_data = sd; funct3 = f; rd = r;
-            reg_write = rw; mem_write = mw;
+            reg_write = rw; mem_read = (sel == 2'b01); mem_write = mw;
             wb_sel = sel;
         end
     endtask
@@ -140,7 +151,7 @@ module tb_mem_stage;
         rst = 1;
         valid = 0; pc_plus4 = 0; alu_result = 0; store_data = 0;
         funct3 = 0; rd = 0; reg_write = 0; mem_write = 0;
-        wb_sel = 0;
+        mem_read = 0; wb_sel = 0; uart_rdata = 32'h0000_0001;
         tick;
         rst = 0;
         $display("=== tb_mem_stage start ===");
@@ -186,6 +197,16 @@ module tb_mem_stage;
         chk1(uart_we, 1'b1);
         chk32(uart_wdata, 32'h1234_5678);
         tick;
+
+        $display("case5b: lw @0x8000_0000 (UART read)");
+        uart_rdata = 32'h1234_5678;
+        drive(32'h8000_0000, 32'h0, 3'b010, 5'd9, 1'b1, 1'b0, 2'b01);
+        #1;
+        chk1(uart_re, 1'b1);
+        chk1(mem_from_uart, 1'b1);
+        tick;
+        chk1(write_en, 1'b1);
+        chk32(write_data, 32'h1234_5678);
 
         $display("case6: sw 5 @0x8000_2010");
         drive(32'h8000_2010, 32'h5, 3'b010, 5'd0, 1'b0, 1'b1, 2'b00);

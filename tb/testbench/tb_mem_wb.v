@@ -19,6 +19,8 @@ module tb_mem_wb;
     reg  [2:0]  mem_funct3;
     reg         mem_reg_write;
     reg  [1:0]  mem_wb_sel;
+    reg         mem_from_uart;
+    reg  [31:0] mem_uart_rdata;
 
     wire        wb_valid;
     wire [31:0] wb_pc_plus4, wb_alu_result;
@@ -26,15 +28,19 @@ module tb_mem_wb;
     wire [2:0]  wb_funct3;
     wire        wb_reg_write;
     wire [1:0]  wb_sel;
+    wire        wb_from_uart;
+    wire [31:0] wb_uart_rdata;
 
     mem_wb u_mem_wb (
         .clk(clk), .rst(rst), .flush(flush), .stall(stall),
         .mem_valid(mem_valid), .mem_pc_plus4(mem_pc_plus4),
         .mem_alu_result(mem_alu_result), .mem_rd(mem_rd), .mem_funct3(mem_funct3),
         .mem_reg_write(mem_reg_write), .mem_wb_sel(mem_wb_sel),
+        .mem_from_uart(mem_from_uart), .mem_uart_rdata(mem_uart_rdata),
         .wb_valid(wb_valid), .wb_pc_plus4(wb_pc_plus4),
         .wb_alu_result(wb_alu_result), .wb_rd(wb_rd), .wb_funct3(wb_funct3),
-        .wb_reg_write(wb_reg_write), .wb_sel(wb_sel)
+        .wb_reg_write(wb_reg_write), .wb_sel(wb_sel),
+        .wb_from_uart(wb_from_uart), .wb_uart_rdata(wb_uart_rdata)
     );
 
     integer errors = 0;
@@ -51,7 +57,7 @@ module tb_mem_wb;
         rst = 1; flush = 0; stall = 0;
         mem_valid = 0; mem_pc_plus4 = 0; mem_alu_result = 0;
         mem_rd = 0; mem_funct3 = 0; mem_reg_write = 0;
-        mem_wb_sel = 0;
+        mem_wb_sel = 0; mem_from_uart = 0; mem_uart_rdata = 0;
         @(posedge clk); #1;
         chk1(wb_valid, 1'b0);
         chk1(wb_reg_write, 1'b0);
@@ -59,11 +65,13 @@ module tb_mem_wb;
 
         mem_valid = 1; mem_alu_result = 32'h1234_5678;
         mem_rd = 5'd5; mem_reg_write = 1; mem_wb_sel = 2'b01;
+        mem_from_uart = 1; mem_uart_rdata = 32'h1234_5678;
         mem_pc_plus4 = 32'h104;
         @(posedge clk); #1;
         chk1(wb_valid, 1'b1);
         chk1(wb_reg_write, 1'b1);
         chk1(wb_rd == 5'd5, 1'b1);
+        chk1(wb_from_uart, 1'b1);
 
         stall = 1; mem_reg_write = 0; mem_alu_result = 32'hFFFF_FFFF;
         @(posedge clk); #1;
