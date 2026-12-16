@@ -7,7 +7,7 @@
 // Module Name: cpu_top
 // Project Name: digital-logic-homework
 // Description: 
-// Dependencies: defines.vh
+// Dependencies: 
 // 
 // Revision:
 //  0.0.1 - 已实现基本连线
@@ -174,14 +174,8 @@ wire [1:0]  wb_pipe_sel;
 wire        wb_pipe_from_uart;
 wire [31:0] wb_pipe_uart_rdata;
 wire        mem_stall;
-wire        if_id_stall;
-wire        pc_write_final;
-wire        flush_if_id_hazard;
-wire        flush_if_id_final;
-wire        flush_id_ex_hazard;
-wire        flush_id_ex_final;
-wire        halt_detect;
-reg         halted;
+
+
 
 // ============================================================
 // WB stage signals
@@ -209,7 +203,7 @@ pc_fetch U_PC (
     .clk(clk),
     .rst(rst),
     .pc_ctrl(ex_branch_taken),
-    .pc_write(pc_write_final),
+    .pc_write(pc_write),
     .pc_target(ex_branch_target),
     .pc_o(if_pc),
     .pc_plus4_o(if_pc_plus4)
@@ -299,7 +293,7 @@ regfile U_REGFILE (
 id_ex U_ID_EX (
     .clk(clk),
     .rst(rst),
-    .flush(flush_id_ex_final),
+    .flush(flush_id_ex),
     .stall(mem_stall),
     .id_valid(id_valid),
     .id_pc(id_pc),
@@ -528,10 +522,11 @@ assign mem_wb_wdata = wb_data;
 assign halt_detect = id_ctrl_valid_halt & ~ex_branch_taken;
 always @(posedge clk) begin
     if (rst)
-        halted <= 1'b0;
+        halt_reg <= 1'b0;
     else if (halt_detect)
-        halted <= 1'b1;
+        halt_reg <= 1'b1;
 end
+assign halt_hazard = halt_reg | halt_detect;
 
 hazard U_HAZARD (
     .id_ex_ctrl_mem_read(id_ex_valid & id_ex_ctrl_mem_read),
@@ -543,7 +538,7 @@ hazard U_HAZARD (
     .stall_if_id(stall_if_id_hazard),
     .flush_if_id(flush_if_id_hazard),
     .flush_id_ex(flush_id_ex_hazard),
-    .pc_write(pc_write)
+    .pc_write(pc_write_hazard)
 );
 
 assign pc_write = pc_write_hazard & ~mem_stall;
