@@ -389,8 +389,8 @@ ex_mem U_EX_MEM (
     .ex_store_data(ex_store_data),
     .ex_rd(ex_rd),
     .ex_funct3(ex_funct3),
-    .ex_ctrl_reg_write(ex_ctrl_reg_write),
-    .ex_ctrl_mem_read(ex_ctrl_mem_read),
+    .ex_ctrl_reg_write(ex_ctrl_reg_write_valid),
+    .ex_ctrl_mem_read(ex_ctrl_mem_read_valid),
     .ex_ctrl_mem_write(ex_ctrl_mem_write),
     .ex_ctrl_wb_sel(ex_ctrl_wb_sel),
     .ex_ctrl_halt(ex_ctrl_halt),
@@ -409,7 +409,7 @@ ex_mem U_EX_MEM (
 );
 
 
-
+/*
 mem_stage U_MEM_STAGE (
     .clk(clk),
     .alu_result(ex_mem_alu_result),
@@ -435,24 +435,19 @@ mem_stage U_MEM_STAGE (
 assign wb_en = mem_wb_en & (~mem_valid | mem_ready);
 assign wb_rd = mem_wb_rd;
 assign wb_data = mem_wb_data;
-assign mem_wb_wdata = mem_wb_data;
+assign mem_wb_wdata = mem_wb_data;*/
 
 // The external memory interface is used for MMIO; data RAM is inside mem_stage.
-assign mem_valid = mmio_we | mmio_re;
+/*assign mem_valid = mmio_we | mmio_re;
 assign mem_addr  = mmio_addr;
 assign mem_wdata = mmio_wdata;
 assign mem_wstrb = mmio_wstrb;
-assign mem_stall = mem_valid & ~mem_ready;
+assign mem_stall = mem_valid & ~mem_ready;*/
 
 
 
 // hazard
-assign pc_write = pc_write_hazard & ~mem_stall;
-assign flush_if_id = flush_if_id_hazard & ~mem_stall;
-assign flush_id_ex = flush_id_ex_hazard & ~mem_stall;
 assign halt_detect = id_ctrl_valid_halt & ~ex_branch_taken;
-assign stall_if_id = stall_if_id_hazard | mem_stall;
-
 always @(posedge clk) begin
     if (rst)
         halt_reg <= 1'b0;
@@ -462,7 +457,7 @@ end
 assign halt_hazard = halt_reg | halt_detect;
 
 hazard U_HAZARD (
-    .id_ex_ctrl_mem_read(ex_mem_read_valid),
+    .id_ex_ctrl_mem_read(ex_ctrl_mem_read_valid),
     .id_ex_rd(ex_rd),
     .if_id_rs1_addr(id_valid ? id_rs1_addr : 5'd0),
     .if_id_rs2_addr(id_valid ? id_rs2_addr : 5'd0),
@@ -473,5 +468,10 @@ hazard U_HAZARD (
     .flush_id_ex(flush_id_ex_hazard),
     .pc_write(pc_write_hazard)
 );
+
+assign pc_write = pc_write_hazard & ~mem_stall;
+assign flush_if_id = flush_if_id_hazard & ~mem_stall;
+assign flush_id_ex = flush_id_ex_hazard & ~mem_stall;
+assign stall_if_id = stall_if_id_hazard | mem_stall;
 
 endmodule
