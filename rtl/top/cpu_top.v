@@ -403,7 +403,7 @@ ex_mem U_EX_MEM (
     .clk(clk),
     .rst(rst),
     .flush(1'b0),
-    .stall(1'b0),
+    .stall(mem_stall),
     .ex_valid(id_ex_valid),
     .ex_pc(id_ex_pc),
     .ex_pc_plus4(id_ex_pc_plus4),
