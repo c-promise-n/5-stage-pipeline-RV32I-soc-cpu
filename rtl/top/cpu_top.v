@@ -12,7 +12,7 @@
 // Revision:
 //  0.0.1 - 已实现基本连线
 //        - 部分控制信号在进入被控模块前与valid相与，避免停机时错误信号仍在跑
-//        - 目前EX_MEM和MEM_WB寄存器的flush和stall信号均为0，可以考虑是否使用已有的mem_stall信号
+
 //
 // Additional Comments:
 //
@@ -403,7 +403,7 @@ ex_mem U_EX_MEM (
     .clk(clk),
     .rst(rst),
     .flush(1'b0),
-    .stall(1'b0),
+    .stall(mem_stall),
     .ex_valid(id_ex_valid),
     .ex_pc(id_ex_pc),
     .ex_pc_plus4(id_ex_pc_plus4),
@@ -474,7 +474,7 @@ mem_wb U_MEM_WB (
     .clk(clk),
     .rst(rst),
     .flush(1'b0),
-    .stall(1'b0),
+    .stall(mem_stall),
     .mem_valid(mem_stage_valid),
     .mem_pc_plus4(mem_stage_pc_plus4),
     .mem_alu_result(mem_stage_alu_result),
