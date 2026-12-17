@@ -1,5 +1,6 @@
 `timescale 1ns / 1ps
 // tb_hazard.v - 冒险单元自检
+//
 // 覆盖：
 //   H1 无冒险          → 不停、不冲
 //   H2 load-use 命中 rs1 → 停 IF/ID + 冲 ID/EX
@@ -109,6 +110,12 @@ module tb_hazard;
         chk(flush_id_ex, 1'b1, "H6 halt flush_id_ex");
         chk(pc_write,    1'b0, "H6 halt pc_write");
 
+        // ---- H6b redirect 与 halt 同拍：EX 的跳转优先，ID 里是错路 halt ----
+        apply(1'b0, 5'd0, 5'd0, 5'd0, 1'b1, 1'b1);
+        chk(flush_id_ex, 1'b1, "H6b redirect+halt flush_id_ex");
+        chk(flush_if_id, 1'b1, "H6b redirect+halt flush_if_id");
+        chk(pc_write,    1'b1, "H6b redirect+halt pc_write (redirect wins)");
+
         // ---- H7 x0 不算依赖 ----
         apply(1'b1, 5'd0, 5'd0, 5'd0, 1'b0, 1'b0);
         chk(stall_if_id, 1'b0, "H7 x0 no stall");
@@ -116,6 +123,12 @@ module tb_hazard;
         // ---- H8 不匹配 ----
         apply(1'b1, 5'd9, 5'd1, 5'd2, 1'b0, 1'b0);
         chk(stall_if_id, 1'b0, "H8 no match");
+
+        // ---- H8b halt 与 load-use 同拍：halt 优先，不再 stall ----
+        apply(1'b1, 5'd5, 5'd5, 5'd2, 1'b0, 1'b1);
+        chk(stall_if_id, 1'b0, "H8b halt overrides lwstall");
+        chk(flush_if_id, 1'b1, "H8b halt flush_if_id");
+        chk(pc_write,    1'b0, "H8b halt pc_write");
 
         if (errors == 16'd0)
             $display("PASS: hazard, %0d checks, 0 errors", checks);
