@@ -10,6 +10,9 @@
 // Dependencies: 
 // 
 // Revision:
+//  0.0.1 - 已实现基本连线
+//        - 部分控制信号在进入被控模块前与valid相与，避免停机时错误信号仍在跑
+//        - 目前EX_MEM和MEM_WB寄存器的flush和stall信号均为0，可以考虑是否使用已有的mem_stall信号
 //
 // Additional Comments:
 //
@@ -23,13 +26,25 @@ module cpu_top (
     output  wire    [31:0]  inst_addr,
     input   wire    [31:0]  inst_data, 
 
-    // Data memory / MMIO bus interface
-    output wire        mem_valid,
-    output wire [31:0] mem_addr,
-    output wire [31:0] mem_wdata,
-    output wire [3:0]  mem_wstrb,
-    input  wire        mem_ready,
-    input  wire [31:0] mem_rdata
+    // Unified RAM data interface
+    output wire [31:0] ram_addr,
+    output wire [31:0] ram_wdata,
+    output wire [3:0]  ram_wstrb,
+    output wire        ram_we,
+    input  wire [31:0] ram_rdata,
+
+    // UART MMIO interface
+    output wire [31:0] uart_addr,
+    output wire [31:0] uart_wdata,
+    output wire [3:0]  uart_wstrb,
+    output wire        uart_we,
+    output wire        uart_re,
+    input  wire [31:0] uart_rdata,
+
+    // Exit MMIO interface
+    output wire        exit_we,
+    output wire [3:0]  exit_wstrb,
+    output wire [31:0] exit_wdata
 );
 
 // ============================================================
@@ -85,30 +100,30 @@ wire [4:0]  wb_rd;
 wire [31:0] wb_data;
 
 // ============================================================
-// EX stage signals
+// ID/EX stage signals
 // ============================================================
-wire        ex_valid;
-wire [31:0] ex_pc;
-wire [31:0] ex_pc_plus4;
-wire [31:0] ex_rs1_data;
-wire [31:0] ex_rs2_data;
-wire [4:0]  ex_rs1_addr;
-wire [4:0]  ex_rs2_addr;
-wire [31:0] ex_imm;
-wire [4:0]  ex_rd;
-wire [2:0]  ex_funct3;
-wire        ex_ctrl_reg_write;
-wire        ex_ctrl_mem_read;
-wire        ex_ctrl_mem_write;
-wire [1:0]  ex_ctrl_wb_sel;
-wire        ex_ctrl_alu_src_a;
-wire        ex_ctrl_alu_src_b;
-wire [3:0]  ex_ctrl_alu_ctrl;
-wire        ex_ctrl_is_branch;
-wire [2:0]  ex_ctrl_branch_op;
-wire        ex_ctrl_jump;
-wire        ex_ctrl_jalr;
-wire        ex_ctrl_halt;
+wire        id_ex_valid;
+wire [31:0] id_ex_pc;
+wire [31:0] id_ex_pc_plus4;
+wire [31:0] id_ex_rs1_data;
+wire [31:0] id_ex_rs2_data;
+wire [4:0]  id_ex_rs1_addr;
+wire [4:0]  id_ex_rs2_addr;
+wire [31:0] id_ex_imm;
+wire [4:0]  id_ex_rd;
+wire [2:0]  id_ex_funct3;
+wire        id_ex_ctrl_reg_write;
+wire        id_ex_ctrl_mem_read;
+wire        id_ex_ctrl_mem_write;
+wire [1:0]  id_ex_ctrl_wb_sel;
+wire        id_ex_ctrl_alu_src_a;
+wire        id_ex_ctrl_alu_src_b;
+wire [3:0]  id_ex_ctrl_alu_ctrl;
+wire        id_ex_ctrl_is_branch;
+wire [2:0]  id_ex_ctrl_branch_op;
+wire        id_ex_ctrl_jump;
+wire        id_ex_ctrl_jalr;
+wire        id_ex_ctrl_halt;
 
 
 wire [1:0]  forward_rs1;
@@ -140,14 +155,24 @@ wire        ex_mem_ctrl_mem_read;
 wire        ex_mem_ctrl_mem_write;
 wire [1:0]  ex_mem_ctrl_wb_sel;
 wire        ex_mem_ctrl_halt;
-wire        mem_wb_en;
-wire [4:0]  mem_wb_rd;
-wire [31:0] mem_wb_data;
-wire [31:0] mmio_addr;
-wire [31:0] mmio_wdata;
-wire [3:0]  mmio_wstrb;
-wire        mmio_we;
-wire        mmio_re;
+wire        mem_stage_valid;
+wire [31:0] mem_stage_pc_plus4;
+wire [31:0] mem_stage_alu_result;
+wire [4:0]  mem_stage_rd;
+wire [2:0]  mem_stage_funct3;
+wire        mem_stage_reg_write;
+wire [1:0]  mem_stage_wb_sel;
+wire        mem_stage_from_uart;
+wire [31:0] mem_stage_uart_rdata;
+wire        wb_pipe_valid;
+wire [31:0] wb_pipe_pc_plus4;
+wire [31:0] wb_pipe_alu_result;
+wire [4:0]  wb_pipe_rd;
+wire [2:0]  wb_pipe_funct3;
+wire        wb_pipe_reg_write;
+wire [1:0]  wb_pipe_sel;
+wire        wb_pipe_from_uart;
+wire [31:0] wb_pipe_uart_rdata;
 wire        mem_stall;
 
 
@@ -292,28 +317,28 @@ id_ex U_ID_EX (
     .id_ctrl_jump(id_ctrl_valid_jump),
     .id_ctrl_jalr(id_ctrl_valid_jalr),
     .id_ctrl_halt(id_ctrl_valid_halt),
-    .id_ex_valid(ex_valid),
-    .id_ex_pc(ex_pc),
-    .id_ex_pc_plus4(ex_pc_plus4),
-    .id_ex_rs1_data(ex_rs1_data),
-    .id_ex_rs2_data(ex_rs2_data),
-    .id_ex_rs1_addr(ex_rs1_addr),
-    .id_ex_rs2_addr(ex_rs2_addr),
-    .id_ex_imm(ex_imm),
-    .id_ex_rd(ex_rd),
-    .id_ex_funct3(ex_funct3),
-    .id_ex_ctrl_reg_write(ex_ctrl_reg_write),
-    .id_ex_ctrl_mem_read(ex_ctrl_mem_read),
-    .id_ex_ctrl_mem_write(ex_ctrl_mem_write),
-    .id_ex_ctrl_wb_sel(ex_ctrl_wb_sel),
-    .id_ex_ctrl_alu_src_a(ex_ctrl_alu_src_a),
-    .id_ex_ctrl_alu_src_b(ex_ctrl_alu_src_b),
-    .id_ex_ctrl_alu_ctrl(ex_ctrl_alu_ctrl),
-    .id_ex_ctrl_is_branch(ex_ctrl_is_branch),
-    .id_ex_ctrl_branch_op(ex_ctrl_branch_op),
-    .id_ex_ctrl_jump(ex_ctrl_jump),
-    .id_ex_ctrl_jalr(ex_ctrl_jalr),
-    .id_ex_ctrl_halt(ex_ctrl_halt)
+    .id_ex_valid(id_ex_valid),
+    .id_ex_pc(id_ex_pc),
+    .id_ex_pc_plus4(id_ex_pc_plus4),
+    .id_ex_rs1_data(id_ex_rs1_data),
+    .id_ex_rs2_data(id_ex_rs2_data),
+    .id_ex_rs1_addr(id_ex_rs1_addr),
+    .id_ex_rs2_addr(id_ex_rs2_addr),
+    .id_ex_imm(id_ex_imm),
+    .id_ex_rd(id_ex_rd),
+    .id_ex_funct3(id_ex_funct3),
+    .id_ex_ctrl_reg_write(id_ex_ctrl_reg_write),
+    .id_ex_ctrl_mem_read(id_ex_ctrl_mem_read),
+    .id_ex_ctrl_mem_write(id_ex_ctrl_mem_write),
+    .id_ex_ctrl_wb_sel(id_ex_ctrl_wb_sel),
+    .id_ex_ctrl_alu_src_a(id_ex_ctrl_alu_src_a),
+    .id_ex_ctrl_alu_src_b(id_ex_ctrl_alu_src_b),
+    .id_ex_ctrl_alu_ctrl(id_ex_ctrl_alu_ctrl),
+    .id_ex_ctrl_is_branch(id_ex_ctrl_is_branch),
+    .id_ex_ctrl_branch_op(id_ex_ctrl_branch_op),
+    .id_ex_ctrl_jump(id_ex_ctrl_jump),
+    .id_ex_ctrl_jalr(id_ex_ctrl_jalr),
+    .id_ex_ctrl_halt(id_ex_ctrl_halt)
 );
 
 //---------------------------------------
@@ -321,10 +346,10 @@ id_ex U_ID_EX (
 forward U_FORWARD (
     .ex_mem_rd(ex_mem_rd),
     .wb_rd(mem_wb_rd),
-    .id_ex_rs1_addr(ex_rs1_addr),
-    .id_ex_rs2_addr(ex_rs2_addr),
-    .ex_mem_ctrl_reg_write(ex_mem_ctrl_reg_write),
-    .ex_mem_ctrl_mem_read(ex_mem_ctrl_mem_read),
+    .id_ex_rs1_addr(id_ex_rs1_addr),
+    .id_ex_rs2_addr(id_ex_rs2_addr),
+    .ex_mem_ctrl_reg_write(ex_mem_valid & ex_mem_ctrl_reg_write),
+    .ex_mem_ctrl_mem_read(ex_mem_valid & ex_mem_ctrl_mem_read),
     .wb_en(wb_en),
     .forward_rs1(forward_rs1),
     .forward_rs2(forward_rs2),
@@ -332,17 +357,17 @@ forward U_FORWARD (
 );
 
 forward_mux U_FORWARD_MUX (
-    .id_ex_rs1_data(ex_rs1_data),
-    .id_ex_rs2_data(ex_rs2_data),
+    .id_ex_rs1_data(id_ex_rs1_data),
+    .id_ex_rs2_data(id_ex_rs2_data),
     .ex_mem_alu_result(ex_mem_alu_result),
     .mem_wb_wdata(mem_wb_wdata),
     .forward_rs1(forward_rs1),
     .forward_rs2(forward_rs2),
     .forward_store(forward_store),
-    .ctrl_alu_sel_pc(ex_ctrl_alu_src_a),
-    .id_ex_pc(ex_pc),
-    .ctrl_alu_sel_imm(ex_ctrl_alu_src_b),
-    .id_ex_imm(ex_imm),
+    .ctrl_alu_sel_pc(id_ex_ctrl_alu_src_a),
+    .id_ex_pc(id_ex_pc),
+    .ctrl_alu_sel_imm(id_ex_ctrl_alu_src_b),
+    .id_ex_imm(id_ex_imm),
     .ex_rs1_fwd(ex_rs1_fwd),
     .ex_rs2_fwd(ex_rs2_fwd),
     .ex_alu_a(ex_alu_a),
@@ -353,7 +378,7 @@ forward_mux U_FORWARD_MUX (
 alu U_ALU (
     .src_a(ex_alu_a),
     .src_b(ex_alu_b),
-    .alu_ctrl(ex_ctrl_alu_ctrl),
+    .alu_ctrl(id_ex_valid ? id_ex_ctrl_alu_ctrl : 4'd0),
     .result(ex_alu_result),
     .zero(ex_alu_zero)
 );
@@ -361,16 +386,16 @@ alu U_ALU (
 branch_unit U_BRANCH (
     .rs1_data(ex_rs1_fwd),
     .rs2_data(ex_rs2_fwd),
-    .branch_op(ex_ctrl_branch_op),
-    .is_branch(ex_ctrl_is_branch),
-    .jump(ex_ctrl_jump),
-    .jalr(ex_ctrl_jalr),
-    .inst_pc(ex_pc),
-    .imm(ex_imm),
+    .branch_op(id_ex_ctrl_branch_op),
+    .is_branch(id_ex_ctrl_is_branch),
+    .jump(id_ex_ctrl_jump),
+    .jalr(id_ex_ctrl_jalr),
+    .inst_pc(id_ex_pc),
+    .imm(id_ex_imm),
     .target(ex_branch_target),
     .taken(ex_branch_taken_raw)
 );
-assign ex_branch_taken = ex_valid & ex_branch_taken_raw;
+assign ex_branch_taken = id_ex_valid & ex_branch_taken_raw;
 
 //---------------------------------------
 // EX_MEM
@@ -378,19 +403,19 @@ ex_mem U_EX_MEM (
     .clk(clk),
     .rst(rst),
     .flush(1'b0),
-    .stall(mem_stall),
-    .ex_valid(ex_valid),
-    .ex_pc(ex_pc),
-    .ex_pc_plus4(ex_pc_plus4),
+    .stall(1'b0),
+    .ex_valid(id_ex_valid),
+    .ex_pc(id_ex_pc),
+    .ex_pc_plus4(id_ex_pc_plus4),
     .ex_alu_result(ex_alu_result),
     .ex_store_data(ex_store_data),
-    .ex_rd(ex_rd),
-    .ex_funct3(ex_funct3),
-    .ex_ctrl_reg_write(ex_ctrl_reg_write),
-    .ex_ctrl_mem_read(ex_ctrl_mem_read),
-    .ex_ctrl_mem_write(ex_ctrl_mem_write),
-    .ex_ctrl_wb_sel(ex_ctrl_wb_sel),
-    .ex_ctrl_halt(ex_ctrl_halt),
+    .ex_rd(id_ex_rd),
+    .ex_funct3(id_ex_funct3),
+    .ex_ctrl_reg_write(id_ex_ctrl_reg_write),
+    .ex_ctrl_mem_read(id_ex_ctrl_mem_read),
+    .ex_ctrl_mem_write(id_ex_ctrl_mem_write),
+    .ex_ctrl_wb_sel(id_ex_ctrl_wb_sel),
+    .ex_ctrl_halt(id_ex_ctrl_halt),
     .ex_mem_valid(ex_mem_valid),
     .ex_mem_pc(ex_mem_pc),
     .ex_mem_pc_plus4(ex_mem_pc_plus4),
@@ -398,48 +423,98 @@ ex_mem U_EX_MEM (
     .ex_mem_store_data(ex_mem_store_data),
     .ex_mem_rd(ex_mem_rd),
     .ex_mem_funct3(ex_mem_funct3),
-    .ex_mem_ctrl_reg_write(ex_mem_valid & ex_mem_ctrl_reg_write),
-    .ex_mem_ctrl_mem_read(ex_mem_valid & ex_mem_ctrl_mem_read),
+    .ex_mem_ctrl_reg_write(ex_mem_ctrl_reg_write),
+    .ex_mem_ctrl_mem_read(ex_mem_ctrl_mem_read),
     .ex_mem_ctrl_mem_write(ex_mem_ctrl_mem_write),
     .ex_mem_ctrl_wb_sel(ex_mem_ctrl_wb_sel),
     .ex_mem_ctrl_halt(ex_mem_ctrl_halt)
 );
 
-
-/*
+//---------------------------------------
+// MEM
 mem_stage U_MEM_STAGE (
-    .clk(clk),
+    .valid(ex_mem_valid),
+    .pc_plus4(ex_mem_pc_plus4),
     .alu_result(ex_mem_alu_result),
     .store_data(ex_mem_store_data),
+    .rd(ex_mem_rd),
     .funct3(ex_mem_funct3),
+    .reg_write(ex_mem_valid & ex_mem_ctrl_reg_write),
     .mem_read(ex_mem_valid & ex_mem_ctrl_mem_read),
     .mem_write(ex_mem_valid & ex_mem_ctrl_mem_write),
-    .rd(ex_mem_rd),
-    .reg_write(ex_mem_valid & ex_mem_ctrl_reg_write),
-    .pc_plus4(ex_mem_pc_plus4),
     .wb_sel(ex_mem_ctrl_wb_sel),
-    .wb_en(mem_wb_en),
-    .wb_rd(mem_wb_rd),
-    .wb_data(mem_wb_data),
-    .mmio_addr(mmio_addr),
-    .mmio_wdata(mmio_wdata),
-    .mmio_wstrb(mmio_wstrb),
-    .mmio_we(mmio_we),
-    .mmio_re(mmio_re),
-    .mmio_rdata(mem_rdata)
+    .ram_addr(ram_addr),
+    .ram_wdata(ram_wdata),
+    .ram_wstrb(ram_wstrb),
+    .ram_we(ram_we),
+    .uart_addr(uart_addr),
+    .uart_wdata(uart_wdata),
+    .uart_wstrb(uart_wstrb),
+    .uart_we(uart_we),
+    .uart_re(uart_re),
+    .uart_rdata(uart_rdata),
+    .exit_we(exit_we),
+    .exit_wstrb(exit_wstrb),
+    .exit_wdata(exit_wdata),
+    .mem_valid(mem_stage_valid),
+    .mem_pc_plus4(mem_stage_pc_plus4),
+    .mem_alu_result(mem_stage_alu_result),
+    .mem_rd(mem_stage_rd),
+    .mem_funct3(mem_stage_funct3),
+    .mem_reg_write(mem_stage_reg_write),
+    .mem_wb_sel(mem_stage_wb_sel),
+    .mem_from_uart(mem_stage_from_uart),
+    .mem_uart_rdata(mem_stage_uart_rdata),
+    .mem_stall(mem_stall)
 );
 
-assign wb_en = mem_wb_en & (~mem_valid | mem_ready);
-assign wb_rd = mem_wb_rd;
-assign wb_data = mem_wb_data;
-assign mem_wb_wdata = mem_wb_data;*/
+//---------------------------------------
+// MEM_WB
+mem_wb U_MEM_WB (
+    .clk(clk),
+    .rst(rst),
+    .flush(1'b0),
+    .stall(1'b0),
+    .mem_valid(mem_stage_valid),
+    .mem_pc_plus4(mem_stage_pc_plus4),
+    .mem_alu_result(mem_stage_alu_result),
+    .mem_rd(mem_stage_rd),
+    .mem_funct3(mem_stage_funct3),
+    .mem_reg_write(mem_stage_reg_write),
+    .mem_wb_sel(mem_stage_wb_sel),
+    .mem_from_uart(mem_stage_from_uart),
+    .mem_uart_rdata(mem_stage_uart_rdata),
+    .wb_valid(wb_pipe_valid),
+    .wb_pc_plus4(wb_pipe_pc_plus4),
+    .wb_alu_result(wb_pipe_alu_result),
+    .wb_rd(wb_pipe_rd),
+    .wb_funct3(wb_pipe_funct3),
+    .wb_reg_write(wb_pipe_reg_write),
+    .wb_sel(wb_pipe_sel),
+    .wb_from_uart(wb_pipe_from_uart),
+    .wb_uart_rdata(wb_pipe_uart_rdata)
+);
 
-// The external memory interface is used for MMIO; data RAM is inside mem_stage.
-/*assign mem_valid = mmio_we | mmio_re;
-assign mem_addr  = mmio_addr;
-assign mem_wdata = mmio_wdata;
-assign mem_wstrb = mmio_wstrb;
-assign mem_stall = mem_valid & ~mem_ready;*/
+//---------------------------------------
+// WB
+wb_stage U_WB_STAGE (
+    .wb_valid(wb_pipe_valid),
+    .wb_pc_plus4(wb_pipe_pc_plus4),
+    .wb_alu_result(wb_pipe_alu_result),
+    .wb_rd(wb_pipe_rd),
+    .wb_funct3(wb_pipe_funct3),
+    .wb_reg_write(wb_pipe_reg_write),
+    .wb_sel(wb_pipe_sel),
+    .wb_from_uart(wb_pipe_from_uart),
+    .wb_uart_rdata(wb_pipe_uart_rdata),
+    .ram_rdata(ram_rdata),
+    .write_en(wb_en),
+    .write_reg(wb_rd),
+    .write_data(wb_data)
+);
+assign mem_wb_wdata = wb_data;
+
+
 
 
 
@@ -454,8 +529,8 @@ end
 assign halt_hazard = halt_reg | halt_detect;
 
 hazard U_HAZARD (
-    .id_ex_ctrl_mem_read(ex_ctrl_mem_read_valid),
-    .id_ex_rd(ex_rd),
+    .id_ex_ctrl_mem_read(id_ex_valid & id_ex_ctrl_mem_read),
+    .id_ex_rd(id_ex_rd),
     .if_id_rs1_addr(id_valid ? id_rs1_addr : 5'd0),
     .if_id_rs2_addr(id_valid ? id_rs2_addr : 5'd0),
     .redirect(ex_branch_taken),

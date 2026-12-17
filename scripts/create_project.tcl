@@ -1,6 +1,6 @@
 # ============================================================
 # create_project.tcl
-# Create a Vivado project for the Basys 3 RV32I CPU
+# Create a Vivado project for the Basys 3 RV32I SoC
 # ============================================================
 
 # Derive the repository root from this script so it can be run
@@ -8,7 +8,7 @@
 set SCRIPT_DIR [file dirname [file normalize [info script]]]
 set ROOT_DIR [file normalize [file join $SCRIPT_DIR ..]]
 
-set PROJECT_NAME "riscv_cpu"
+set PROJECT_NAME "riscv_soc"
 set PROJECT_DIR [file join $ROOT_DIR work $PROJECT_NAME]
 set FPGA_PART "xc7a35tcpg236-1"
 
@@ -67,8 +67,8 @@ if {[llength $XDC_FILES] > 0} {
     puts "No XDC constraints found under [file join $ROOT_DIR constraints]; skipping constraints."
 }
 
-# Set the top module here once the board-level top module is available.
-# set_property top top [current_fileset]
+# Use the board-level SoC wrapper as the synthesis top module.
+set_property top soc_top [current_fileset]
 
 update_compile_order -fileset sources_1
 
