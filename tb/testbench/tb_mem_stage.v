@@ -3,7 +3,7 @@
 //  Module  : tb_mem_stage
 //  Brief   : MEM/WB 流水链路集成测试
 //  Author  : 边思源
-//  Rev     : 4.0                                          2026-12-16
+//  Rev     : 5.0                                          2026-12-17
 //=============================================================================
 //  本文件仅用于仿真，不参与顶层例化；顶层连线说明见对应 RTL 文件头。
 `timescale 1ns/1ps
@@ -66,7 +66,6 @@ module tb_mem_stage;
     );
 
     mem_stage u_mem_stage (
-        .clk(clk), .rst(rst),
         .valid(valid), .pc_plus4(pc_plus4),
         .alu_result(alu_result), .store_data(store_data),
         .rd(rd), .funct3(funct3), .reg_write(reg_write),
@@ -87,7 +86,7 @@ module tb_mem_stage;
     );
 
     mem_wb u_mem_wb (
-        .clk(clk), .rst(rst), .flush(1'b0), .stall(mem_stall),
+        .clk(clk), .rst(rst), .flush(1'b0), .stall(1'b0),
         .mem_valid(mem_valid), .mem_pc_plus4(mem_pc_plus4),
         .mem_alu_result(mem_alu_result), .mem_rd(mem_rd),
         .mem_funct3(mem_funct3), .mem_reg_write(mem_reg_write),
@@ -158,14 +157,6 @@ module tb_mem_stage;
         begin @(posedge clk); #1; end
     endtask
 
-    task advance_load;
-        begin
-            #1;
-            if (mem_stall) tick;
-            tick;
-        end
-    endtask
-
     initial begin
         rst = 1;
         valid = 0; pc_plus4 = 0; alu_result = 0; store_data = 0;
@@ -175,12 +166,12 @@ module tb_mem_stage;
         rst = 0;
         $display("=== tb_mem_stage start ===");
 
-        $display("case1: sw @0x100");
-        drive(32'h100, 32'hDEADBEEF, 3'b010, 5'd0, 1'b0, 1'b1, 2'b00);
+        $display("case1: store two RAM words for consecutive-load test");
+        drive(32'h100, 32'h1111_1111, 3'b010, 5'd0, 1'b0, 1'b1, 2'b00);
         #1;
         chk1(ram_we, 1'b1);
-        chk32(ram_addr, 32'h100);
-        chk32(ram_wdata, 32'hDEADBEEF);
+        tick;
+        drive(32'h104, 32'h2222_2222, 3'b010, 5'd0, 1'b0, 1'b1, 2'b00);
         tick;
         chk1(write_en, 1'b0);
 
@@ -194,33 +185,33 @@ module tb_mem_stage;
         tick;
         chk1(exit_valid, 1'b0);
 
-        $display("case2: lw @0x100, stall for sync RAM");
+        $display("case2: two back-to-back lw to x5/x6 (no RAM stall)");
         drive(32'h100, 32'h0, 3'b010, 5'd5, 1'b1, 1'b0, 2'b01);
-        #1;
-        chk1(mem_stall, 1'b1);
-        tick;
-        chk1(mem_stall, 1'b0);
         tick;
         chk1(write_en, 1'b1);
         chk32(write_reg, 32'h5);
-        chk32(write_data, 32'hDEADBEEF);
+        chk32(write_data, 32'h1111_1111);
+        drive(32'h104, 32'h0, 3'b010, 5'd6, 1'b1, 1'b0, 2'b01);
+        tick;
+        chk1(write_en, 1'b1);
+        chk32(write_reg, 32'h6);
+        chk32(write_data, 32'h2222_2222);
 
         $display("case3: sb @0x106 then lb/lbu");
         drive(32'h106, 32'h80, 3'b000, 5'd0, 1'b0, 1'b1, 2'b00);
-        #1; chk1(ram_we, 1'b1);
         tick;
-        drive(32'h106, 32'h0, 3'b000, 5'd6, 1'b1, 1'b0, 2'b01);
-        advance_load;
+        drive(32'h106, 32'h0, 3'b000, 5'd7, 1'b1, 1'b0, 2'b01);
+        tick;
         chk32(write_data, 32'hFFFF_FF80);
-        drive(32'h106, 32'h0, 3'b100, 5'd7, 1'b1, 1'b0, 2'b01);
-        advance_load;
+        drive(32'h106, 32'h0, 3'b100, 5'd8, 1'b1, 1'b0, 2'b01);
+        tick;
         chk32(write_data, 32'h0000_0080);
 
         $display("case4: sh @0x10C then lh");
         drive(32'h10C, 32'hABCD, 3'b001, 5'd0, 1'b0, 1'b1, 2'b00);
         tick;
-        drive(32'h10C, 32'h0, 3'b001, 5'd8, 1'b1, 1'b0, 2'b01);
-        advance_load;
+        drive(32'h10C, 32'h0, 3'b001, 5'd9, 1'b1, 1'b0, 2'b01);
+        tick;
         chk32(write_data, 32'hFFFF_ABCD);
 
         $display("case5a: UART word write does not wait (wstrb=1111)");
@@ -232,13 +223,22 @@ module tb_mem_stage;
         chk1(mem_stall, 1'b0);
         tick;
 
-        $display("case5b: UART byte write waits while tx_busy");
+        $display("case5b: UART byte write busy, previous WB load stays valid");
+        drive(32'h100, 32'h0, 3'b010, 5'd10, 1'b1, 1'b0, 2'b01);
+        tick;
+        chk32(write_reg, 32'hA);
+        chk32(write_data, 32'h1111_1111);
         uart_rdata = 32'h0000_0001;
         drive(32'h8000_0000, 32'h0000_00AB, 3'b000, 5'd0, 1'b0, 1'b1, 2'b00);
         #1;
         chk1(uart_we, 1'b1);
         chk32(uart_wstrb, 32'h0000_0001);
         chk1(mem_stall, 1'b1);
+        chk1(write_en, 1'b1);
+        chk32(write_reg, 32'hA);
+        chk32(write_data, 32'h1111_1111);
+        tick;
+        chk1(write_en, 1'b0);
         uart_rdata = 32'h0000_0000;
         #1;
         chk1(mem_stall, 1'b0);
@@ -246,7 +246,7 @@ module tb_mem_stage;
 
         $display("case5c: lw @0x8000_0000 (UART read)");
         uart_rdata = 32'h1234_5678;
-        drive(32'h8000_0000, 32'h0, 3'b010, 5'd9, 1'b1, 1'b0, 2'b01);
+        drive(32'h8000_0000, 32'h0, 3'b010, 5'd11, 1'b1, 1'b0, 2'b01);
         #1;
         chk1(uart_re, 1'b1);
         chk1(mem_from_uart, 1'b1);
@@ -278,7 +278,7 @@ module tb_mem_stage;
         chk32(write_data, 32'h8);
 
         $display("case9: unmapped load -> 0");
-        drive(32'hC000_0000, 32'h0, 3'b010, 5'd11, 1'b1, 1'b0, 2'b01);
+        drive(32'hC000_0000, 32'h0, 3'b010, 5'd12, 1'b1, 1'b0, 2'b01);
         #1;
         chk1(mem_stall, 1'b0);
         tick;

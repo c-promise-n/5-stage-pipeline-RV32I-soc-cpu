@@ -1,14 +1,13 @@
 //=============================================================================
 //  File    : mem_stage.v
 //  Module  : mem_stage
-//  Brief   : MEM 级（访问地址生成 + 总线译码 + 请求握手）
+//  Brief   : MEM 级（访问地址生成 + 总线译码）
 //  Author  : 边思源
 //  Rev     : 5.0                                          2026-12-16
 //-----------------------------------------------------------------------------
 //  unified_ram 由顶层例化。
 //
 //  顶层连线：
-//    clk/rst 接系统时钟/复位；
 //    EX/MEM（B 组 ex_mem）-> mem_stage：
 //      ex_mem_valid -> valid；ex_mem_pc_plus4 -> pc_plus4；
 //      ex_mem_alu_result -> alu_result；ex_mem_store_data -> store_data；
@@ -19,15 +18,12 @@
 //      mem_funct3/mem_reg_write/mem_wb_sel/mem_from_uart/mem_uart_rdata
 //    ram_* -> unified_ram 数据口 B；uart_* -> uart_top（uart_re 接 uart_top.bus_re，
 //    uart_rdata <- uart_top.rdata）；exit_* -> exit_reg。
-//    mem_stall -> 顶层 PC/流水线 stall（RAM 读请求周期拉高、数据有效周期拉低；
-//    UART TX 写且 tx_busy=1、wstrb=4'b0001 时拉高）。
+//    mem_stall -> 仅冻结上游 PC/IF-ID/ID-EX/EX-MEM（UART TX 写且 tx_busy=1、
+//    wstrb=4'b0001 时拉高）；不要接 mem_wb.stall。
 //=============================================================================
 `timescale 1ns/1ps
 
 module mem_stage (
-    input  wire clk,
-    input  wire rst,
-
     // 来自 EX/MEM 寄存器
     input  wire        valid,
     input  wire [31:0] pc_plus4,
@@ -78,8 +74,6 @@ module mem_stage (
     wire [3:0]  wstrb;
     wire bus_we = valid && mem_write;
     wire bus_re = valid && mem_read;
-    wire ram_sel;
-    wire ram_read_req = bus_re && ram_sel;
 
     lsu_addr u_lsu_addr (
         .addr       (alu_result),
@@ -100,7 +94,6 @@ module mem_stage (
         .ram_wdata  (ram_wdata),
         .ram_wstrb  (ram_wstrb),
         .ram_we     (ram_we),
-        .ram_sel    (ram_sel),
         .uart_addr  (uart_addr),
         .uart_wdata (uart_wdata),
         .uart_wstrb (uart_wstrb),
@@ -110,24 +103,11 @@ module mem_stage (
         .exit_wstrb (exit_wstrb),
         .exit_wdata (exit_wdata)
     );
-    
-    //读等待
-    reg  ram_read_wait;
-
-    always @(posedge clk) begin
-        if (rst)
-            ram_read_wait <= 1'b0;
-        else if (ram_read_req && !ram_read_wait)
-            ram_read_wait <= 1'b1;
-        else if (ram_read_wait)
-            ram_read_wait <= 1'b0;
-    end
-
     wire uart_tx_busy = uart_we &&
                     (uart_addr == 32'h8000_0000) &&
                     uart_rdata[0];
 
-    assign mem_stall = (ram_read_req && !ram_read_wait) || (uart_tx_busy && (uart_wstrb == 4'b0001));
+    assign mem_stall = uart_tx_busy && (uart_wstrb == 4'b0001);
 
 
     assign mem_valid      = valid;
