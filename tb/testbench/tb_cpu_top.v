@@ -10,7 +10,7 @@ module cpu_top_tb;
     reg         rst;
 
     wire [31:0] inst_addr;
-    reg  [31:0] inst_data;
+    wire [31:0] inst_data;
 
     wire [31:0] ram_addr;
     wire [31:0] ram_wdata;
@@ -57,7 +57,7 @@ module cpu_top_tb;
     unified_ram #(.WORDS(8192), .INIT_FILE("")) u_ram (
         .clk(clk),
         .if_addr(inst_addr),
-        .if_rdata(),
+        .if_rdata(inst_data),
         .data_addr(ram_addr),
         .data_wdata(ram_wdata),
         .data_wstrb(ram_wstrb),
@@ -77,14 +77,6 @@ module cpu_top_tb;
 
     initial clk = 1'b0;
     always #5 clk = ~clk;
-
-    // Instruction memory returns the word selected by the normal CPU PC input.
-    always @(*) begin
-        if (inst_addr[31:10] == 22'd0)
-            inst_data = instruction_rom[inst_addr[9:2]];
-        else
-            inst_data = 32'h00000000;
-    end
 
     // I-type ADDI/SUB-independent arithmetic encoding helpers.
     function [31:0] enc_addi;
@@ -244,6 +236,10 @@ module cpu_top_tb;
         instruction_rom[15] = enc_store(5'd10, 5'd8, 12'd16, 3'b010); // sw exit code
         instruction_rom[16] = 32'h00100073; // EBREAK
 
+        #1;
+        for (i = 0; i < 17; i = i + 1)
+            u_ram.mem[i] = instruction_rom[i];
+
         repeat (3) @(posedge clk);
         @(negedge clk);
         rst = 1'b0;
@@ -259,7 +255,7 @@ module cpu_top_tb;
             #1;
             timeout = timeout + 1;
 
-            if (inst_addr == 32'd208 && !released) begin
+            if (inst_addr == 32'd52 && !released) begin
                 // Hold the external UART busy for several cycles so the SB
                 // reaches MEM and remains stalled before being released.
                 repeat (8) begin
