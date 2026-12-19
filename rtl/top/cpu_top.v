@@ -549,3 +549,5 @@ assign flush_id_ex = flush_id_ex_hazard & ~mem_stall;
 assign stall_if_id = stall_if_id_hazard | mem_stall;
 
 endmodule
+`default_nettype wire
+ 
