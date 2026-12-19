@@ -1,4 +1,6 @@
 `timescale 1ns/1ps
+`default_nettype none
+
 //////////////////////////////////////////////////////////////////////////////////
 // Engineer: Pinfeng_Song
 // 
@@ -345,7 +347,7 @@ id_ex U_ID_EX (
 // EX
 forward U_FORWARD (
     .ex_mem_rd(ex_mem_rd),
-    .wb_rd(mem_wb_rd),
+    .wb_rd(wb_rd),
     .id_ex_rs1_addr(id_ex_rs1_addr),
     .id_ex_rs2_addr(id_ex_rs2_addr),
     .ex_mem_ctrl_reg_write(ex_mem_valid & ex_mem_ctrl_reg_write),
