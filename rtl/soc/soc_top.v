@@ -2,9 +2,7 @@
 `default_nettype none
 
 module soc_top #(
-    parameter integer RAM_WORDS = 8192,
-    parameter RAM_INIT_FILE = "",
-    parameter integer UART_BAUD_RATE = 921_600
+    parameter RAM_INIT_FILE = ""
 ) (
     input  wire        clk,
     input  wire        rst,
@@ -59,7 +57,6 @@ module soc_top #(
     );
 
     unified_ram #(
-        .WORDS     (RAM_WORDS),
         .INIT_FILE (RAM_INIT_FILE)
     ) u_unified_ram (
         .clk       (clk),
@@ -72,9 +69,7 @@ module soc_top #(
         .data_rdata(ram_rdata)
     );
 
-    uart_top #(
-        .BAUD_RATE (UART_BAUD_RATE)
-    ) u_uart_top (
+    uart_top u_uart_top (
         .clk_100MHz (clk),
         .rst        (rst),
         .addr       (uart_addr),
