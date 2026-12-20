@@ -4,7 +4,7 @@
 // Top-level architectural testbench for cpu_top.
 // The expected behavior is derived from a known RISC-V program, not by
 // inspecting cpu_top's internal pipeline signals.
-module cpu_top_tb;
+module tb_cpu_top;
 
     reg         clk;
     reg         rst;
