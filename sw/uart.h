@@ -10,7 +10,8 @@ void uart_putc(char c);
 void uart_puts(const char *s);
 void uart_puthex(uint32_t v);
 
-/* 阻塞读一个字节；没有数据时返回 -1（非阻塞） */
+/* 非阻塞读一个字节；没有数据时返回 -1。
+ * 注意：当前 RTL 尚未实现 UART RX，本函数暂时恒返回 -1。 */
 int  uart_try_getc(void);
 
 #endif /* SW_UART_H */

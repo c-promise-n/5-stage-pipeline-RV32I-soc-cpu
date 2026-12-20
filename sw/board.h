@@ -19,26 +19,25 @@
 
 #define MMIO_BASE           0x80000000u
 
-/* UART：与 bus.v 注释一致
- *   写：低 8 位 = 要发送的字节
- *   读：bit0 = TX 忙；RX 寄存器 bit0 = 有数据，bit15:8 = 数据 */
+/* UART（当前 RTL：rtl/soc/uart_reg.v + uart_tx.v，只有发送）
+ *   UART_TX (0x80000000)
+ *     - 写：必须用 8 位 store（SB，wstrb=4'b0001）写低 8 位；
+ *           硬件只接受 wstrb==0001，32 位 SW（wstrb=1111）会被丢弃。
+ *     - 读：返回 {31'b0, tx_busy}，bit0 = 发送忙。
+ *   0x80000004 在 bus.v 中被译码为 UART 的第二个字地址，但当前 uart_reg
+ *   没有 RX 功能（读回仍然是 tx_busy）。UART RX 需要 RTL 增加 uart_rx 后再使用。
+ *   当前 uart_top 默认波特率为 115200（PC 串口工具需设 115200 8N1）。 */
 #define UART_TX             0x80000000u
-#define UART_RX             0x80000004u
+#define UART_BAUD           115200u
 
-/* 定时器 */
-#define MMIO_MTIME          0x80001000u
-#define MMIO_MTIMECMP       0x80001004u
-
-/* 板载外设 */
-#define MMIO_SW             0x80002000u
-#define MMIO_SEG7           0x80002004u
-#define MMIO_LED            0x80002008u
-
-/* 退出/停机：写非零值表示程序结束，值为退出码。
- * testbench 监视这个写操作即可判断"跑完了"；板上可接到 LED。
- * 如果 RTL 暂时没译码这个地址，把 rtl 里改成和 0x80002008（LED）同一个
- * 寄存器即可，软件不用动。 */
+/* 退出/停机：写任意值（包括 0）都会置 exit_valid，并把写入值锁存到 exit_code。
+ * 软件在 crt0/_exit 中用 32 位 SW 写退出码；硬件 exit_reg 支持任意 wstrb。 */
 #define MMIO_EXIT           0x80002010u
+
+/* 以下外设在当前 RTL 中尚未实现（bus.v 只译码 RAM/UART/EXIT）：
+ *   timer  0x80001000（mtime/mtimecmp）
+ *   GPIO   0x80002000（SW/SEG7/LED）
+ * 需要它们时先由硬件补齐译码和模块，再在软件中添加对应常量。 */
 
 /* 时钟频率（只用于软件延时，不影响 UART 波特率——那是 RTL 的事） */
 #define F_CPU               100000000u
