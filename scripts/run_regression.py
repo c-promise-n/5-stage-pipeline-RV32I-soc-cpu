@@ -34,6 +34,7 @@ INCLUDE_DIRS = [
         ROOT / "rtl" / "core",
         ROOT / "rtl" / "soc",
         ROOT / "tb",
+        ROOT / "rtl" / "top",
     ]
     if p.exists()
 ]
