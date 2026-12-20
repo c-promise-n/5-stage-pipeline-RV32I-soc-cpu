@@ -22,6 +22,7 @@ BUILD.mkdir(parents=True, exist_ok=True)
 RTL_FILES = (
     sorted((ROOT / "rtl" / "core").glob("*.v"))
     + sorted((ROOT / "rtl" / "soc").glob("*.v"))
+    + sorted((ROOT / "rtl" / "top").glob("*.v"))
 )
 
 # 自动发现 tb 下所有 tb_*.v，支持子目录
