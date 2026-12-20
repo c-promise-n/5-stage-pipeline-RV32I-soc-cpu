@@ -14,7 +14,6 @@
 // Revision:
 //  0.0.1 - 已实现基本连线
 //        - 部分控制信号在进入被控模块前与valid相与，避免停机时错误信号仍在跑
-
 //
 // Additional Comments:
 //
@@ -175,6 +174,7 @@ wire        wb_pipe_reg_write;
 wire [1:0]  wb_pipe_sel;
 wire        wb_pipe_from_uart;
 wire [31:0] wb_pipe_uart_rdata;
+wire [31:0] wb_pipe_ram_rdata;
 wire        mem_stall;
 
 
@@ -486,6 +486,7 @@ mem_wb U_MEM_WB (
     .mem_wb_sel(mem_stage_wb_sel),
     .mem_from_uart(mem_stage_from_uart),
     .mem_uart_rdata(mem_stage_uart_rdata),
+    .ram_rdata(ram_rdata),
     .wb_valid(wb_pipe_valid),
     .wb_pc_plus4(wb_pipe_pc_plus4),
     .wb_alu_result(wb_pipe_alu_result),
@@ -494,7 +495,8 @@ mem_wb U_MEM_WB (
     .wb_reg_write(wb_pipe_reg_write),
     .wb_sel(wb_pipe_sel),
     .wb_from_uart(wb_pipe_from_uart),
-    .wb_uart_rdata(wb_pipe_uart_rdata)
+    .wb_uart_rdata(wb_pipe_uart_rdata),
+    .wb_ram_rdata(wb_pipe_ram_rdata)
 );
 
 //---------------------------------------
@@ -509,7 +511,7 @@ wb_stage U_WB_STAGE (
     .wb_sel(wb_pipe_sel),
     .wb_from_uart(wb_pipe_from_uart),
     .wb_uart_rdata(wb_pipe_uart_rdata),
-    .ram_rdata(ram_rdata),
+    .wb_ram_rdata(wb_pipe_ram_rdata),
     .write_en(wb_en),
     .write_reg(wb_rd),
     .write_data(wb_data)
