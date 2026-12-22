@@ -1,5 +1,6 @@
 `timescale 1ns / 1ps
 // tb_id_ex.v - ID/EX 流水寄存器自检
+// 注意：flush 只清 valid；数据和 ctrl 是 don't-care（valid=0 后下游须用 valid 门控）
 `default_nettype none
 
 module tb_id_ex;
@@ -152,13 +153,14 @@ module tb_id_ex;
         @(negedge clk);
         chk(id_ex_pc, 32'h1000, "T2b stall: pc still holds");
 
-        //T3 flush：valid 与 ctrl 清零，数据不动
+        //T3 flush：只清 valid；ctrl/data 照常随 ID 输入装入（invalid 时是 don't-care）
         stall = 0;
         flush = 1;
         @(negedge clk);
         chk(id_ex_valid, 1'b0, "T3 flush: valid");
-        chk(id_ex_ctrl_reg_write, 1'b0, "T3 flush: ctrl_reg_write");
-        chk(id_ex_pc, 32'h1000, "T3 flush: data keeps");
+        chk(id_ex_ctrl_reg_write, 1'b1, "T3 flush: ctrl not cleared");
+        chk(id_ex_ctrl_mem_write, 1'b1, "T3 flush: ctrl follows id");
+        chk(id_ex_pc, 32'h2000, "T3 flush: data follows id");
 
         flush = 0;
         @(negedge clk);
@@ -170,7 +172,7 @@ module tb_id_ex;
         flush = 1;
         @(negedge clk);
         chk(id_ex_valid, 1'b0, "T4 stall+flush: flush wins");
-        chk(id_ex_ctrl_mem_write, 1'b0, "T4 stall+flush: ctrl cleared");
+        chk(id_ex_ctrl_mem_write, 1'b1, "T4 stall+flush: ctrl holds");
         chk(id_ex_pc, 32'h2000, "T4 stall+flush: data holds");
 
         flush = 0;
