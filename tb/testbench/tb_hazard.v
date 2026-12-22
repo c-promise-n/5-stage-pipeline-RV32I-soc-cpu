@@ -10,12 +10,18 @@
 //   H6 halt             → 停 PC + 冲 ID/EX
 //   H7 rd=x0 / rs=x0    → 不应被当作真依赖
 //   H8 不匹配           → 不停
+//   H9/H10 EX/MEM load 命中 rs1/rs2 → 额外停一拍
+//   H11 EX/MEM 非 load 或 rd=0 → 不 stall
+//   H12 mem load 与 redirect 同拍 → PC 仍写 target
+//   H13 halt 与 mem load 同拍 → halt 优先
 `default_nettype none
 
 module tb_hazard;
 
     reg         id_ex_ctrl_mem_read;
     reg  [4:0]  id_ex_rd;
+    reg         ex_mem_ctrl_mem_read;
+    reg  [4:0]  ex_mem_rd;
     reg  [4:0]  if_id_rs1_addr;
     reg  [4:0]  if_id_rs2_addr;
     reg         redirect;
@@ -31,6 +37,8 @@ module tb_hazard;
     hazard u_dut (
         .id_ex_ctrl_mem_read (id_ex_ctrl_mem_read),
         .id_ex_rd            (id_ex_rd),
+        .ex_mem_ctrl_mem_read(ex_mem_ctrl_mem_read),
+        .ex_mem_rd           (ex_mem_rd),
         .if_id_rs1_addr      (if_id_rs1_addr),
         .if_id_rs2_addr      (if_id_rs2_addr),
         .redirect            (redirect),
@@ -54,6 +62,29 @@ module tb_hazard;
         end
     endtask
 
+    task apply_mem;
+        input        mr;
+        input [4:0]  rd;
+        input        em_mr;
+        input [4:0]  em_rd;
+        input [4:0]  rs1;
+        input [4:0]  rs2;
+        input        redir;
+        input        hlt;
+        begin
+            id_ex_ctrl_mem_read = mr;
+            id_ex_rd            = rd;
+            ex_mem_ctrl_mem_read = em_mr;
+            ex_mem_rd            = em_rd;
+            if_id_rs1_addr      = rs1;
+            if_id_rs2_addr      = rs2;
+            redirect            = redir;
+            halt                = hlt;
+            #1;
+        end
+    endtask
+
+    // 老用例：默认 EX/MEM 里不是 load
     task apply;
         input        mr;
         input [4:0]  rd;
@@ -62,13 +93,7 @@ module tb_hazard;
         input        redir;
         input        hlt;
         begin
-            id_ex_ctrl_mem_read = mr;
-            id_ex_rd            = rd;
-            if_id_rs1_addr      = rs1;
-            if_id_rs2_addr      = rs2;
-            redirect            = redir;
-            halt                = hlt;
-            #1;
+            apply_mem(mr, rd, 1'b0, 5'd0, rs1, rs2, redir, hlt);
         end
     endtask
 
@@ -129,6 +154,37 @@ module tb_hazard;
         chk(stall_if_id, 1'b0, "H8b halt overrides lwstall");
         chk(flush_if_id, 1'b1, "H8b halt flush_if_id");
         chk(pc_write,    1'b0, "H8b halt pc_write");
+
+        // ---- H9 EX/MEM 里的 load 命中 rs1：额外停一拍 ----
+        apply_mem(1'b0, 5'd0, 1'b1, 5'd7, 5'd7, 5'd2, 1'b0, 1'b0);
+        chk(stall_if_id, 1'b1, "H9 mem load stall rs1");
+        chk(flush_id_ex, 1'b1, "H9 mem load flush_id_ex");
+        chk(flush_if_id, 1'b0, "H9 mem load not flush_if_id");
+        chk(pc_write,    1'b0, "H9 mem load pc_write");
+
+        // ---- H10 EX/MEM 里的 load 命中 rs2 ----
+        apply_mem(1'b0, 5'd0, 1'b1, 5'd7, 5'd1, 5'd7, 1'b0, 1'b0);
+        chk(stall_if_id, 1'b1, "H10 mem load stall rs2");
+        chk(flush_id_ex, 1'b1, "H10 mem load flush_id_ex");
+
+        // ---- H11 EX/MEM 不是 load / rd=0：不 stall ----
+        apply_mem(1'b0, 5'd0, 1'b0, 5'd7, 5'd7, 5'd7, 1'b0, 1'b0);
+        chk(stall_if_id, 1'b0, "H11 not mem load no stall");
+        apply_mem(1'b0, 5'd0, 1'b1, 5'd0, 5'd0, 5'd0, 1'b0, 1'b0);
+        chk(stall_if_id, 1'b0, "H11b x0 mem load no stall");
+
+        // ---- H12 mem load 与 redirect 同拍：PC 仍要写 target ----
+        apply_mem(1'b0, 5'd0, 1'b1, 5'd7, 5'd7, 5'd2, 1'b1, 1'b0);
+        chk(stall_if_id, 1'b1, "H12 mem load stall under redirect");
+        chk(flush_id_ex, 1'b1, "H12 redirect flush_id_ex");
+        chk(flush_if_id, 1'b1, "H12 redirect flush_if_id");
+        chk(pc_write,    1'b1, "H12 redirect pc_write");
+
+        // ---- H13 halt 与 mem load 同拍：halt 优先 ----
+        apply_mem(1'b0, 5'd0, 1'b1, 5'd7, 5'd7, 5'd2, 1'b0, 1'b1);
+        chk(stall_if_id, 1'b0, "H13 halt overrides mem load stall");
+        chk(flush_if_id, 1'b1, "H13 halt flush_if_id");
+        chk(pc_write,    1'b0, "H13 halt pc_write");
 
         if (errors == 16'd0)
             $display("PASS: hazard, %0d checks, 0 errors", checks);
