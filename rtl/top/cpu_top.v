@@ -345,6 +345,11 @@ id_ex U_ID_EX (
 
 //---------------------------------------
 // EX
+wire [31:0] wb_fwd_data =
+    (wb_pipe_sel == 2'b00) ? wb_pipe_alu_result :
+    (wb_pipe_sel == 2'b01) ? wb_pipe_ram_rdata :
+    (wb_pipe_sel == 2'b10) ? wb_pipe_pc_plus4 :
+    32'd0;
 forward U_FORWARD (
     .ex_mem_rd(ex_mem_rd),
     .wb_rd(wb_rd),
@@ -363,7 +368,7 @@ forward_mux U_FORWARD_MUX (
     .id_ex_rs1_data(id_ex_rs1_data),
     .id_ex_rs2_data(id_ex_rs2_data),
     .ex_mem_alu_result(ex_mem_alu_result),
-    .mem_wb_wdata(mem_wb_wdata),
+    .mem_wb_wdata(wb_fwd_data),
     .forward_rs1(forward_rs1),
     .forward_rs2(forward_rs2),
     .forward_store(forward_store),
