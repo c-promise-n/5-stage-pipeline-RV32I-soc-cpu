@@ -9,8 +9,6 @@ module tb_soc_top;
     reg clk;
     reg rst;
     wire uart_tx;
-    wire exit_valid;
-    wire [31:0] exit_code;
 
     reg benchmark_active;
     integer errors;
@@ -43,9 +41,7 @@ module tb_soc_top;
     soc_top dut (
         .clk(clk),
         .rst(rst),
-        .uart_tx(uart_tx),
-        .exit_valid(exit_valid),
-        .exit_code(exit_code)
+        .uart_tx(uart_tx)
     );
 
     initial clk = 1'b0;
@@ -273,8 +269,8 @@ module tb_soc_top;
         end
         #1;
 
-        check1(exit_valid, 1'b1, "SoC reached exit register");
-        check32(exit_code, 32'd37, "exit code reflects benchmark result");
+        check1(dut.exit_valid, 1'b1, "SoC reached exit register");
+        check32(dut.exit_code, 32'd37, "exit code reflects benchmark result");
         check32(dut.u_unified_ram.mem[64], 32'd36,
                 "loop accumulation stored to RAM");
         check32(dut.u_unified_ram.mem[65], 32'd37,
