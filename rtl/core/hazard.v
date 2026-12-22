@@ -18,9 +18,7 @@ output wire         pc_write
     wire lwstall = id_ex_ctrl_mem_read && (id_ex_rd != 5'd0) &&
                    ((id_ex_rd == if_id_rs1_addr) || (id_ex_rd == if_id_rs2_addr));
 
-    wire   halt_eff    = halt & ~redirect;
-    assign stall_if_id = lwstall & ~ halt_eff;
-    assign flush_id_ex = redirect | halt_eff | lwstall;
-    assign flush_if_id = redirect | halt_eff;
-    assign pc_write    = ~(lwstall| halt_eff)|redirect;
+assign flush_id_ex = redirect | halt | lwstall;
+assign flush_if_id = redirect | halt;
+assign pc_write    = redirect | ~(lwstall | halt);
 endmodule

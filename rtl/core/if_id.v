@@ -36,8 +36,8 @@ always@(posedge clk)begin
             if_id_inst_held  <= 1'b1;
             if_id_inst_hold  <= if_inst;
         end
-        // data：froze when stall or flush
-        if(!stall && !flush)begin
+        // data：froze when stall
+        if(!stall)begin
         if_id_pc        <=  if_pc;
         if_id_pc_plus4  <=  if_pc_plus4;
         end

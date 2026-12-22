@@ -118,7 +118,7 @@ module id_ex (
             end
 
             // data：froze when stall or flush
-            if (!stall && !flush) begin
+            if (!stall) begin
                 id_ex_pc       <= id_pc;
                 id_ex_pc_plus4 <= id_pc_plus4;
                 id_ex_rs1_data <= id_rs1_data;
