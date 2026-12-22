@@ -6,13 +6,13 @@ module soc_top #(
 ) (
     input  wire        clk,
     input  wire        rst,
-    output wire        uart_tx,
-    output wire        exit_valid,
-    output wire [31:0] exit_code
+    output wire        uart_tx
 );
     //debug signals-------
     wire invalid_uart_addr;
     wire invalid_uart_strb;
+    wire [31:0] exit_code;
+    wire exit_valid;
     //---------------------
 
     wire [31:0] inst_addr;
