@@ -41,7 +41,21 @@ if {[llength $RTL_FILES] == 0} {
     error "No Verilog RTL files found under: $RTL_DIR"
 }
 
-# Create the output directory before creating the project.
+# Close this project first if it is already open in the current Vivado session.
+set OPEN_PROJECT [current_project -quiet]
+if {$OPEN_PROJECT ne ""} {
+    set OPEN_PROJECT_DIR [file normalize [get_property DIRECTORY $OPEN_PROJECT]]
+    if {$OPEN_PROJECT_DIR eq [file normalize $PROJECT_DIR]} {
+        close_project
+    }
+}
+
+# Remove the previous project, including its runs, cache, and generated files.
+if {[file exists $PROJECT_DIR]} {
+    file delete -force $PROJECT_DIR
+}
+
+# Create a clean output directory before creating the project.
 file mkdir $PROJECT_DIR
 create_project $PROJECT_NAME $PROJECT_DIR -part $FPGA_PART
 
