@@ -88,21 +88,8 @@ module id_ex (
             else if (stall)  id_ex_valid <= id_ex_valid;
             else             id_ex_valid <= id_valid;
 
-            //ctrl：clear when flush
-            if (flush) begin
-                id_ex_ctrl_reg_write <= 1'b0;
-                id_ex_ctrl_mem_read  <= 1'b0;
-                id_ex_ctrl_mem_write <= 1'b0;
-                id_ex_ctrl_wb_sel    <= 2'd0;
-                id_ex_ctrl_alu_src_a <= 1'b0;
-                id_ex_ctrl_alu_src_b <= 1'b0;
-                id_ex_ctrl_alu_ctrl  <= 4'd0;
-                id_ex_ctrl_is_branch <= 1'b0;
-                id_ex_ctrl_branch_op <= 3'd0;
-                id_ex_ctrl_jump      <= 1'b0;
-                id_ex_ctrl_jalr      <= 1'b0;
-                id_ex_ctrl_halt      <= 1'b0;
-            end else if (!stall) begin
+            //ctrl：clear when stall
+            if (!stall) begin
                 id_ex_ctrl_reg_write <= id_ctrl_reg_write;
                 id_ex_ctrl_mem_read  <= id_ctrl_mem_read;
                 id_ex_ctrl_mem_write <= id_ctrl_mem_write;
@@ -117,7 +104,7 @@ module id_ex (
                 id_ex_ctrl_halt      <= id_ctrl_halt;
             end
 
-            // data：froze when stall or flush
+            // data：froze when stall
             if (!stall) begin
                 id_ex_pc       <= id_pc;
                 id_ex_pc_plus4 <= id_pc_plus4;
