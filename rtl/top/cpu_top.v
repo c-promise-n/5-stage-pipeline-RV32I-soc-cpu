@@ -347,7 +347,6 @@ id_ex U_ID_EX (
 // EX
 wire [31:0] wb_fwd_data =
     (wb_pipe_sel == 2'b00) ? wb_pipe_alu_result :
-    (wb_pipe_sel == 2'b01) ? wb_pipe_ram_rdata :
     (wb_pipe_sel == 2'b10) ? wb_pipe_pc_plus4 :
     32'd0;
 forward U_FORWARD (
