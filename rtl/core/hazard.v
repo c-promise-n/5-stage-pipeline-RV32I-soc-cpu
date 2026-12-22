@@ -21,7 +21,7 @@ module hazard (
                        ((ex_mem_rd == if_id_rs1_addr) ||
                         (ex_mem_rd == if_id_rs2_addr));
 
-    wire lwstall = lwstall_ex | (lwstall_mem & ~redirect);
+    wire lwstall = lwstall_ex | lwstall_mem;
 
     assign stall_if_id = lwstall & ~halt;
     assign flush_id_ex = redirect | halt | lwstall;

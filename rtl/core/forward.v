@@ -40,7 +40,7 @@ output reg [1:0] forward_store
         if (ex_mem_ctrl_reg_write && !ex_mem_ctrl_mem_read
             &&ex_mem_rd != 5'd0 && (ex_mem_rd == id_ex_rs2_addr))begin
             forward_store = `FWD_EX_MEM;
-        end else if (wb_en && (wb_rd != 5'd0) && (wb_rd == id_ex_rs2_addr))begin
+        end else if (wb_en && !wb_is_load && (wb_rd != 5'd0) && (wb_rd == id_ex_rs2_addr))begin
             forward_store = `FWD_MEM_WB;
         end else begin
             forward_store = `FWD_NONE;

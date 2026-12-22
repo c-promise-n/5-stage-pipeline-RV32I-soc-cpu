@@ -88,4 +88,3 @@ assign lsu_func3 = func3;
 assign branch_op = func3;
 
 endmodule
- 
