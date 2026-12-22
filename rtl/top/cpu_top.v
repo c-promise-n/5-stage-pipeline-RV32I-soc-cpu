@@ -3,14 +3,14 @@
 
 //////////////////////////////////////////////////////////////////////////////////
 // Engineer: Pinfeng_Song
-// 
+//
 // Create Date: 2026/12/14 22:46
 // Design Name: top module of cpu
 // Module Name: cpu_top
 // Project Name: digital-logic-homework
-// Description: 
-// Dependencies: 
-// 
+// Description:
+// Dependencies:
+//
 // Revision:
 //  0.0.1 - 已实现基本连线
 //        - 部分控制信号在进入被控模块前与valid相与，避免停机时错误信号仍在跑
@@ -25,7 +25,7 @@ module cpu_top (
 
     // Instruction memory interface
     output  wire    [31:0]  inst_addr,
-    input   wire    [31:0]  inst_data, 
+    input   wire    [31:0]  inst_data,
 
     // Unified RAM data interface
     output wire [31:0] ram_addr,
@@ -353,6 +353,7 @@ forward U_FORWARD (
     .ex_mem_ctrl_reg_write(ex_mem_valid & ex_mem_ctrl_reg_write),
     .ex_mem_ctrl_mem_read(ex_mem_valid & ex_mem_ctrl_mem_read),
     .wb_en(wb_en),
+    .wb_is_load(wb_pipe_sel == 2'b01),
     .forward_rs1(forward_rs1),
     .forward_rs2(forward_rs2),
     .forward_store(forward_store)
@@ -535,6 +536,8 @@ assign halt_hazard = halt_reg | halt_detect;
 hazard U_HAZARD (
     .id_ex_ctrl_mem_read(id_ex_valid & id_ex_ctrl_mem_read),
     .id_ex_rd(id_ex_rd),
+    .ex_mem_ctrl_mem_read(ex_mem_valid & ex_mem_ctrl_mem_read), // 新增
+    .ex_mem_rd(ex_mem_rd),                                    // 新增
     .if_id_rs1_addr(id_valid ? id_rs1_addr : 5'd0),
     .if_id_rs2_addr(id_valid ? id_rs2_addr : 5'd0),
     .redirect(ex_branch_taken),
@@ -552,4 +555,3 @@ assign stall_if_id = stall_if_id_hazard | mem_stall;
 
 endmodule
 `default_nettype wire
- 
