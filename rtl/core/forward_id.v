@@ -2,7 +2,7 @@
 `include "defines.vh"
 module forward_id(
 input wire clk,
-input wire rst_n,
+input wire rst,
 input wire stall,
 //current id instructions
 input wire [4:0] id_rs1_addr,
