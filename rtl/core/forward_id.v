@@ -25,10 +25,10 @@ output reg [1:0] forward_rs2,
 output reg [1:0] forward_store
 );
     wire ex_mem_ok= id_ex_valid && id_ex_ctrl_reg_write
-                    &&!id_ex_mem_read && (id_ex_rd !=5'b0);
+                    &&!id_ex_ctrl_mem_read && (id_ex_rd !=5'b0);
 
     wire wb_ok= ex_mem_valid && ex_mem_ctrl_reg_write
-                    && !ex_mem_read && (ex_mem_rd !=5'b0);
+                    && !ex_mem_ctrl_mem_read && (ex_mem_rd !=5'b0);
     wire ex_hit_rs1 = ex_mem_ok && (id_rs1_addr == id_ex_rd);
     wire ex_hit_rs2 = ex_mem_ok && (id_rs2_addr == id_ex_rd);
     wire wb_hit_rs1 = wb_ok && (id_rs1_addr == ex_mem_rd);
