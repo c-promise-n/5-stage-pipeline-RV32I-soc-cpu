@@ -1,19 +1,36 @@
 `timescale 1ns/1ps
+`include "defines.vh"
 `default_nettype none
 
 //////////////////////////////////////////////////////////////////////////////////
-// Engineer: Pinfeng_Song
+// Engineer: Pinfeng_Song,c_promise_n
 //
 // Create Date: 2026/12/14 22:46
 // Design Name: top module of cpu
 // Module Name: cpu_top
 // Project Name: digital-logic-homework
 // Description:
+//   RV32I 五级流水处理器顶层（IF → ID → EX → MEM → WB）。
+//   - inst_addr/inst_data 接 unified_ram 的取指口；
+//   - ram_* 接 unified_ram 的访存数据口，uart_*/exit_* 接 SoC 外设；
+//   - IF/ID、ID/EX、EX/MEM、MEM/WB 为流水寄存器；
+//   - 前递：ID 阶段由 forward_id 提前计算下一拍的前递选择并寄存，
+//     EX 阶段的 forward_mux 使用寄存后的 forward_rs1/rs2/store；
+//     原组合版 forward.v 仍保留，但不在本层例化；
+//   - 冒险：hazard 处理 EX/MEM 的 load-use、branch redirect 和 halt；
+//     mem_stall 冻结 PC/IF-ID/ID-EX/EX-MEM/MEM-WB；flush 只清 valid，
+//     ctrl/data 不再由 flush 清零，下游必须用 valid 门控副作用信号；
+//   - rst 为同步高有效复位。
 // Dependencies:
+//   alu、branch_unit、forward_id、forward_mux、hazard、regfile、
+//   id_ex、if_id、ex_mem、mem_wb、mem_stage、wb_stage 等
 //
 // Revision:
 //  0.0.1 - 已实现基本连线
 //        - 部分控制信号在进入被控模块前与valid相与，避免停机时错误信号仍在跑
+//  0.0.2 - 接入统一 RAM/UART/EXIT；加 mem_stall 冻结；flush 只清 valid
+//  0.0.3 - 改接 forward_id，在 ID 阶段预计算并寄存前递选择；
+//          原组合 forward 保留但不例化；宏 WB_SEL_* 清理 wb_sel 魔法数字
 //
 // Additional Comments:
 //
@@ -346,9 +363,30 @@ id_ex U_ID_EX (
 //---------------------------------------
 // EX
 wire [31:0] wb_fwd_data =
-    (wb_pipe_sel == 2'b00) ? wb_pipe_alu_result :
-    (wb_pipe_sel == 2'b10) ? wb_pipe_pc_plus4 :
+    (wb_pipe_sel == `WB_SEL_ALU) ? wb_pipe_alu_result :
+    (wb_pipe_sel == `WB_SEL_PC4) ? wb_pipe_pc_plus4 :
     32'd0;
+
+forward_id U_FORWARD_ID (
+    .clk(clk),
+    .rst(rst),
+    .stall(mem_stall),
+    .id_rs1_addr(id_rs1_addr),
+    .id_rs2_addr(id_rs2_addr),
+    .id_ex_rd(id_ex_rd),
+    .id_ex_valid(id_ex_valid),
+    .id_ex_ctrl_reg_write(id_ex_ctrl_reg_write),
+    .id_ex_ctrl_mem_read(id_ex_ctrl_mem_read),
+    .ex_mem_rd(ex_mem_rd),
+    .ex_mem_valid(ex_mem_valid),
+    .ex_mem_ctrl_reg_write(ex_mem_ctrl_reg_write),
+    .ex_mem_ctrl_mem_read(ex_mem_ctrl_mem_read),
+    .forward_rs1(forward_rs1),
+    .forward_rs2(forward_rs2),
+    .forward_store(forward_store)
+);
+
+/* 原组合版 forward（保留模块文件，不在顶层例化）
 forward U_FORWARD (
     .ex_mem_rd(ex_mem_rd),
     .wb_rd(wb_rd),
@@ -362,6 +400,7 @@ forward U_FORWARD (
     .forward_rs2(forward_rs2),
     .forward_store(forward_store)
 );
+*/
 
 forward_mux U_FORWARD_MUX (
     .id_ex_rs1_data(id_ex_rs1_data),
