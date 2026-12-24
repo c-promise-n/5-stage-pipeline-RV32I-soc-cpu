@@ -112,6 +112,12 @@ wire        id_ctrl_valid_is_branch;
 wire        id_ctrl_valid_jump;
 wire        id_ctrl_valid_jalr;
 wire        id_ctrl_valid_halt;
+wire [1:0]  id_ctrl_valid_wb_sel;
+wire [3:0]  id_ctrl_valid_alu_ctrl;
+wire        id_ctrl_valid_alu_src_a;
+wire        id_ctrl_valid_alu_src_b;
+wire [2:0]  id_ctrl_valid_branch_op;
+wire [2:0]  id_ctrl_valid_imm_src;
 
 wire        wb_en;
 wire [4:0]  wb_rd;
@@ -289,9 +295,15 @@ assign id_ctrl_valid_is_branch = id_valid & id_ctrl_is_branch;
 assign id_ctrl_valid_jump      = id_valid & id_ctrl_jump;
 assign id_ctrl_valid_jalr      = id_valid & id_ctrl_jalr;
 assign id_ctrl_valid_halt      = id_valid & id_ctrl_halt;
+assign id_ctrl_valid_wb_sel    = id_valid ? id_ctrl_wb_sel : 2'b00;
+assign id_ctrl_valid_alu_ctrl  = id_valid ? id_ctrl_alu_ctrl : 4'd0;
+assign id_ctrl_valid_alu_src_a = id_valid & id_ctrl_alu_src_a;
+assign id_ctrl_valid_alu_src_b = id_valid & id_ctrl_alu_src_b;
+assign id_ctrl_valid_branch_op = id_valid ? id_ctrl_branch_op : 3'd0;
+assign id_ctrl_valid_imm_src   = id_valid ? id_ctrl_imm_src : 3'd0;
 
 imm_ext U_IMM_EXT (
-    .imm_src(id_ctrl_imm_src),
+    .imm_src(id_ctrl_valid_imm_src),
     .instr_i(id_inst_data[31:7]),
     .imm_ext_o(id_imm)
 );
@@ -327,12 +339,12 @@ id_ex U_ID_EX (
     .id_ctrl_reg_write(id_ctrl_valid_reg_write),
     .id_ctrl_mem_read(id_ctrl_valid_mem_read),
     .id_ctrl_mem_write(id_ctrl_valid_mem_write),
-    .id_ctrl_wb_sel(id_ctrl_wb_sel),
-    .id_ctrl_alu_src_a(id_ctrl_alu_src_a),
-    .id_ctrl_alu_src_b(id_ctrl_alu_src_b),
-    .id_ctrl_alu_ctrl(id_ctrl_alu_ctrl),
+    .id_ctrl_wb_sel(id_ctrl_valid_wb_sel),
+    .id_ctrl_alu_src_a(id_ctrl_valid_alu_src_a),
+    .id_ctrl_alu_src_b(id_ctrl_valid_alu_src_b),
+    .id_ctrl_alu_ctrl(id_ctrl_valid_alu_ctrl),
     .id_ctrl_is_branch(id_ctrl_valid_is_branch),
-    .id_ctrl_branch_op(id_ctrl_branch_op),
+    .id_ctrl_branch_op(id_ctrl_valid_branch_op),
     .id_ctrl_jump(id_ctrl_valid_jump),
     .id_ctrl_jalr(id_ctrl_valid_jalr),
     .id_ctrl_halt(id_ctrl_valid_halt),
