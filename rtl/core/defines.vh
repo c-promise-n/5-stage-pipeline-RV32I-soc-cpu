@@ -78,4 +78,8 @@
 `define FUNC3_C_MISCMEM_1 3'b000
 `define FUNC3_C_MISCMEM_2 3'b001
 
+// 写回来源（wb_sel）
+`define WB_SEL_ALU     2'b00    // alu_result
+`define WB_SEL_MEM     2'b01    // load data
+`define WB_SEL_PC4     2'b10    // pc_plus4
 `endif

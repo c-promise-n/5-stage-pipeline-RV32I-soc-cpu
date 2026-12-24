@@ -1,19 +1,36 @@
 `timescale 1ns/1ps
+`include "defines.vh"
 `default_nettype none
 
 //////////////////////////////////////////////////////////////////////////////////
-// Engineer: Pinfeng_Song
-// 
+// Engineer: Pinfeng_Song,c_promise_n
+//
 // Create Date: 2026/12/14 22:46
 // Design Name: top module of cpu
 // Module Name: cpu_top
 // Project Name: digital-logic-homework
-// Description: 
-// Dependencies: 
-// 
+// Description:
+//   RV32I 五级流水处理器顶层（IF → ID → EX → MEM → WB）。
+//   - inst_addr/inst_data 接 unified_ram 的取指口；
+//   - ram_* 接 unified_ram 的访存数据口，uart_*/exit_* 接 SoC 外设；
+//   - IF/ID、ID/EX、EX/MEM、MEM/WB 为流水寄存器；
+//   - 前递：ID 阶段由 forward_id 提前计算下一拍的前递选择并寄存，
+//     EX 阶段的 forward_mux 使用寄存后的 forward_rs1/rs2/store；
+//     原组合版 forward.v 仍保留，但不在本层例化；
+//   - 冒险：hazard 处理 EX/MEM 的 load-use、branch redirect 和 halt；
+//     mem_stall 冻结 PC/IF-ID/ID-EX/EX-MEM/MEM-WB；flush 只清 valid，
+//     ctrl/data 不再由 flush 清零，下游必须用 valid 门控副作用信号；
+//   - rst 为同步高有效复位。
+// Dependencies:
+//   alu、branch_unit、forward_id、forward_mux、hazard、regfile、
+//   id_ex、if_id、ex_mem、mem_wb、mem_stage、wb_stage 等
+//
 // Revision:
 //  0.0.1 - 已实现基本连线
 //        - 部分控制信号在进入被控模块前与valid相与，避免停机时错误信号仍在跑
+//  0.0.2 - 接入统一 RAM/UART/EXIT；加 mem_stall 冻结；flush 只清 valid
+//  0.0.3 - 改接 forward_id，在 ID 阶段预计算并寄存前递选择；
+//          原组合 forward 保留但不例化；宏 WB_SEL_* 清理 wb_sel 魔法数字
 //
 // Additional Comments:
 //
@@ -25,7 +42,7 @@ module cpu_top (
 
     // Instruction memory interface
     output  wire    [31:0]  inst_addr,
-    input   wire    [31:0]  inst_data, 
+    input   wire    [31:0]  inst_data,
 
     // Unified RAM data interface
     output wire [31:0] ram_addr,
@@ -95,6 +112,12 @@ wire        id_ctrl_valid_is_branch;
 wire        id_ctrl_valid_jump;
 wire        id_ctrl_valid_jalr;
 wire        id_ctrl_valid_halt;
+wire [1:0]  id_ctrl_valid_wb_sel;
+wire [3:0]  id_ctrl_valid_alu_ctrl;
+wire        id_ctrl_valid_alu_src_a;
+wire        id_ctrl_valid_alu_src_b;
+wire [2:0]  id_ctrl_valid_branch_op;
+wire [2:0]  id_ctrl_valid_imm_src;
 
 wire        wb_en;
 wire [4:0]  wb_rd;
@@ -272,9 +295,15 @@ assign id_ctrl_valid_is_branch = id_valid & id_ctrl_is_branch;
 assign id_ctrl_valid_jump      = id_valid & id_ctrl_jump;
 assign id_ctrl_valid_jalr      = id_valid & id_ctrl_jalr;
 assign id_ctrl_valid_halt      = id_valid & id_ctrl_halt;
+assign id_ctrl_valid_wb_sel    = id_valid ? id_ctrl_wb_sel : 2'b00;
+assign id_ctrl_valid_alu_ctrl  = id_valid ? id_ctrl_alu_ctrl : 4'd0;
+assign id_ctrl_valid_alu_src_a = id_valid & id_ctrl_alu_src_a;
+assign id_ctrl_valid_alu_src_b = id_valid & id_ctrl_alu_src_b;
+assign id_ctrl_valid_branch_op = id_valid ? id_ctrl_branch_op : 3'd0;
+assign id_ctrl_valid_imm_src   = id_valid ? id_ctrl_imm_src : 3'd0;
 
 imm_ext U_IMM_EXT (
-    .imm_src(id_ctrl_imm_src),
+    .imm_src(id_ctrl_valid_imm_src),
     .instr_i(id_inst_data[31:7]),
     .imm_ext_o(id_imm)
 );
@@ -310,12 +339,12 @@ id_ex U_ID_EX (
     .id_ctrl_reg_write(id_ctrl_valid_reg_write),
     .id_ctrl_mem_read(id_ctrl_valid_mem_read),
     .id_ctrl_mem_write(id_ctrl_valid_mem_write),
-    .id_ctrl_wb_sel(id_ctrl_wb_sel),
-    .id_ctrl_alu_src_a(id_ctrl_alu_src_a),
-    .id_ctrl_alu_src_b(id_ctrl_alu_src_b),
-    .id_ctrl_alu_ctrl(id_ctrl_alu_ctrl),
+    .id_ctrl_wb_sel(id_ctrl_valid_wb_sel),
+    .id_ctrl_alu_src_a(id_ctrl_valid_alu_src_a),
+    .id_ctrl_alu_src_b(id_ctrl_valid_alu_src_b),
+    .id_ctrl_alu_ctrl(id_ctrl_valid_alu_ctrl),
     .id_ctrl_is_branch(id_ctrl_valid_is_branch),
-    .id_ctrl_branch_op(id_ctrl_branch_op),
+    .id_ctrl_branch_op(id_ctrl_valid_branch_op),
     .id_ctrl_jump(id_ctrl_valid_jump),
     .id_ctrl_jalr(id_ctrl_valid_jalr),
     .id_ctrl_halt(id_ctrl_valid_halt),
@@ -345,6 +374,31 @@ id_ex U_ID_EX (
 
 //---------------------------------------
 // EX
+wire [31:0] wb_fwd_data =
+    (wb_pipe_sel == `WB_SEL_ALU) ? wb_pipe_alu_result :
+    (wb_pipe_sel == `WB_SEL_PC4) ? wb_pipe_pc_plus4 :
+    32'd0;
+
+forward_id U_FORWARD_ID (
+    .clk(clk),
+    .rst(rst),
+    .stall(mem_stall),
+    .id_rs1_addr(id_rs1_addr),
+    .id_rs2_addr(id_rs2_addr),
+    .id_ex_rd(id_ex_rd),
+    .id_ex_valid(id_ex_valid),
+    .id_ex_ctrl_reg_write(id_ex_ctrl_reg_write),
+    .id_ex_ctrl_mem_read(id_ex_ctrl_mem_read),
+    .ex_mem_rd(ex_mem_rd),
+    .ex_mem_valid(ex_mem_valid),
+    .ex_mem_ctrl_reg_write(ex_mem_ctrl_reg_write),
+    .ex_mem_ctrl_mem_read(ex_mem_ctrl_mem_read),
+    .forward_rs1(forward_rs1),
+    .forward_rs2(forward_rs2),
+    .forward_store(forward_store)
+);
+
+/* 原组合版 forward（保留模块文件，不在顶层例化）
 forward U_FORWARD (
     .ex_mem_rd(ex_mem_rd),
     .wb_rd(wb_rd),
@@ -353,16 +407,18 @@ forward U_FORWARD (
     .ex_mem_ctrl_reg_write(ex_mem_valid & ex_mem_ctrl_reg_write),
     .ex_mem_ctrl_mem_read(ex_mem_valid & ex_mem_ctrl_mem_read),
     .wb_en(wb_en),
+    .wb_is_load(wb_pipe_sel == 2'b01),
     .forward_rs1(forward_rs1),
     .forward_rs2(forward_rs2),
     .forward_store(forward_store)
 );
+*/
 
 forward_mux U_FORWARD_MUX (
     .id_ex_rs1_data(id_ex_rs1_data),
     .id_ex_rs2_data(id_ex_rs2_data),
     .ex_mem_alu_result(ex_mem_alu_result),
-    .mem_wb_wdata(mem_wb_wdata),
+    .mem_wb_wdata(wb_fwd_data),
     .forward_rs1(forward_rs1),
     .forward_rs2(forward_rs2),
     .forward_store(forward_store),
@@ -535,6 +591,8 @@ assign halt_hazard = halt_reg | halt_detect;
 hazard U_HAZARD (
     .id_ex_ctrl_mem_read(id_ex_valid & id_ex_ctrl_mem_read),
     .id_ex_rd(id_ex_rd),
+    .ex_mem_ctrl_mem_read(ex_mem_valid & ex_mem_ctrl_mem_read), // 新增
+    .ex_mem_rd(ex_mem_rd),                                    // 新增
     .if_id_rs1_addr(id_valid ? id_rs1_addr : 5'd0),
     .if_id_rs2_addr(id_valid ? id_rs2_addr : 5'd0),
     .redirect(ex_branch_taken),
@@ -552,4 +610,3 @@ assign stall_if_id = stall_if_id_hazard | mem_stall;
 
 endmodule
 `default_nettype wire
- 

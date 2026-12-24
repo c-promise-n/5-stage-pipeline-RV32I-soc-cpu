@@ -31,13 +31,13 @@ always@(posedge clk)begin
         else            if_id_valid <=  if_valid;
 
         //instruction
-        if(flush || !stall)       if_id_inst_held  <=  1'b0;
-        else if(stall && !if_id_inst_held && if_id_valid)begin
+        if(!if_id_valid|| !stall)       if_id_inst_held  <=  1'b0;
+        else if(!if_id_inst_held)begin
             if_id_inst_held  <= 1'b1;
             if_id_inst_hold  <= if_inst;
         end
-        // data：froze when stall or flush
-        if(!stall && !flush)begin
+        // data：froze when stall
+        if(!stall)begin
         if_id_pc        <=  if_pc;
         if_id_pc_plus4  <=  if_pc_plus4;
         end

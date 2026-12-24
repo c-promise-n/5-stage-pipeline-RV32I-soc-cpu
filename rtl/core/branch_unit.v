@@ -15,9 +15,11 @@ module branch_unit(
 
 wire [31:0]pc_plus_imm = inst_pc + imm;
 wire [31:0]rs1_plus_imm = rs1_data + imm;
-wire is_eq = (rs1_data == rs2_data);
-wire lt_u  = (rs1_data < rs2_data);
-wire lt_s  = ($signed(rs1_data)<$signed(rs2_data));
+wire [32:0] diff = {1'b0, rs1_data} - {1'b0, rs2_data};
+wire        is_eq   = (diff[31:0] == 32'd0);
+wire        lt_u = diff[32];                  // 无符号借位
+wire        lt_s = (rs1_data[31] != rs2_data[31]) ?
+                    rs1_data[31] : lt_u;       // 符号位不同看 rs1，否则按无符号
 reg cond;
 always@(*)begin
     cond = 1'b0;
