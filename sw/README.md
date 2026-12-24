@@ -1,7 +1,7 @@
 # sw —— 流水线版本的裸机软件（newlib + 桩函数）
 
 这套东西让流水线 CPU 能跑 C 程序：启动代码、链接脚本、newlib 的系统调用桩、
-串口驱动，以及一个上板冒烟程序。**不含任何 RTL**，但依赖下面第 5 节的三个约定。
+串口驱动，以及一个上板冒烟程序。**不含任何 RTL**，与当前 RTL 的接口边界见第 5 节。
 
 ---
 
@@ -11,10 +11,10 @@
 |---|---|---|
 | 复位 PC | `0x0000_0000` | RTL（`pc_fetch` 的复位值）与 `link.ld` 的 `.text` 起始地址 |
 | RAM | `0x0000_0000`，32 KB，统一地址空间 | `board.h` / `link.ld` / `bus.v` 三处一致 |
-| MMIO | `0x8000_0000`，64 KB 窗口 | `bus.v` |
-| UART TX | `0x8000_0000` | 写低 8 位；读 bit0 = 忙 |
-| UART RX | `0x8000_0004` | 读 bit0 = 有数据，bit15:8 = 字节 |
-| 退出/停机 | `0x8000_2010` | 写非零值 = 退出码，testbench 监视 |
+| MMIO | `0x8000_0000`；当前 `bus.v` 只译码 UART（`0x8000_0000/4`）和 EXIT（`0x8000_2010`） | `bus.v` |
+| UART TX | `0x8000_0000` | **必须用 8 位 store（SB，wstrb=0001）**写低 8 位；32 位 SW 会被硬件拒绝；读 bit0 = tx_busy；`uart_top` 默认 115200 |
+| UART RX | `0x8000_0004` | **当前 RTL 未实现 RX**（读回仍是 tx_busy），软件暂不使用 |
+| 退出/停机 | `0x8000_2010` | 写任意值（含 0）都会置 `exit_valid`，并把写入值锁存到 `exit_code`，testbench 监视 |
 
 地址常量集中在 [`board.h`](board.h)，改地址只改这一个文件（再同步 `bus.v` 和
 `link.ld` 的容量）。
@@ -74,7 +74,7 @@ initial $readmemh("sw/build/main.hex", mem);
 | `link.ld` | 决定 `.text/.data/.bss/堆/栈` 的地址 | 一上电就跑飞、全局变量乱 |
 | `crt0.S` | 建栈 → 设 gp → 清 `.bss` → 调 `main` → 写退出码 | `main` 进去就死、`.bss` 非 0 |
 | `syscalls.c` | newlib 的 8 个系统调用桩（`_write`/`_sbrk`/…） | printf 无输出、malloc 失败 |
-| `uart.c/.h` | 轮询式串口（等 busy 再写） | 只打出每行第一个字符 |
+| `uart.c/.h` | 轮询式串口（只 TX；等 busy 后用 **8 位 SB** 写 TXD） | 只打出每行第一个字符 / 完全无输出 |
 | `apps/hello.c` | 冒烟程序：`.data/.bss`、软乘除、递归、malloc、printf | —— |
 | `board.h` | 地址映射（唯一事实来源） | 三处地址不一致 |
 
@@ -95,17 +95,29 @@ initial $readmemh("sw/build/main.hex", mem);
 
 ---
 
-## 5. 需要 RTL 配合的三件事
+## 5. 当前 RTL 与软件的接口现状
 
-1. **32KB 统一 RAM**：设计约定见 `docs/unified_ram.md`（在 `docs/ram-handover` 分支，合入 main 后路径不变）。
-   软件侧已经按这个约定写好（`link.ld` 的 32KB、`board.h` 的地址），不需要改；
-   RTL 侧实现完成后，`sw/build/main.hex` 直接作为 `INIT_FILE`。
-2. **`0x8000_2010` 退出寄存器**：MMIO 译码里加一个地址，写非零就拉高一个
-   `exit_valid` 并锁存退出码。testbench 用它判断"跑完了"。
-   如果暂时不想加，把 `board.h` 的 `MMIO_EXIT` 改成 `0x8000_2008`（LED）也能跑，
-   只是 testbench 要靠超时判断结束。
-3. **UART 的 busy 位**：`0x8000_0000` 读回 bit0 = TX 忙。没有反压的话，
-   连续 `printf` 会丢字符——现象是"每行只剩第一个字符"。
+已由当前 RTL 支持（`soc_top` / `bus.v` / `uart_reg.v` / `exit_reg.v`）：
+
+1. **32KB 统一 RAM**：`rtl/core/unified_ram.v`，A 口取指、B 口访存；
+   `link.ld` 的 32KB 和 `board.h` 的地址与之一致，`sw/build/main.hex` 用作 `INIT_FILE`。
+2. **`0x8000_2010` 退出寄存器**：`exit_reg.v` 在任意有效字节写时置 `exit_valid`，
+   `exit_code` 锁存写入值；软件 `crt0.S` / `_exit` 都用 32 位 `SW` 写。
+3. **UART TX**：`0x8000_0000` 的写必须让 `uart_wstrb == 4'b0001`：
+   `sw/uart.c` 已改用 `volatile uint8_t` 的 8 位 store（`SB`），不能用 32 位 `SW`；
+   读 `0x8000_0000` 的 bit0 为 `tx_busy`。`uart_top` 默认 115200，
+   PC 串口工具要设为 115200 8N1（`board.h` 的 `UART_BAUD`）。
+
+当前 RTL 尚未实现、软件不能自行补上的部分：
+
+- **UART RX**：`rtl/soc` 只有 `uart_tx`，`uart_reg` 对 `0x8000_0004` 仍返回 `tx_busy`；
+  因此 `uart_try_getc()` 目前恒返回 `-1`。若要做 shell/RX，需要 RTL 增加
+  `uart_rx`，并在 `uart_reg` 中把 `0x8000_0004` 的读数据做成
+  `{16'b0, rx_data[7:0], 8'b0, rx_valid}`（bit0=有数据、bit15:8=字节，和旧软件注释一致）。
+- **timer**：`board.h` 中的 `0x8000_1000` 区间目前 `bus.v` 未译码；性能统计/timer 轮询
+  需要 RTL 增加 timer 和 MMIO 译码。
+- **GPIO**：`0x8000_2000/4/8`（SW/SEG7/LED）目前 `bus.v` 未译码，只有 `0x8000_2010` 的 exit；
+  需要硬件补齐后才能使用。
 
 ---
 
@@ -118,7 +130,7 @@ initial $readmemh("sw/build/main.hex", mem);
 | 全局变量初值全 0 | `.data` 是否随镜像加载（LMA≠VMA 时会这样） |
 | 未初始化全局变量非 0 | `crt0` 的清零循环或 `__bss_start/__bss_end` |
 | printf 完全没输出 | `_isatty` 返回 1？`_write` 返回 n？UART 地址对不对？ |
-| 只打出每行第一个字符 | UART 的 busy 位 / 反压 |
+| 只打出每行第一个字符 / 完全无输出 | UART 写是否用了 `SB`（wstrb=0001）；`uart_top` 波特率（115200）与串口工具是否一致；busy 位/反压 |
 | `malloc` 返回 NULL | `_sbrk` 的 `__heap_end - __heap_start` 够不够 |
 | 链接报 `undefined reference to memcpy` | 用了 `-nostdlib`？本工程只该用 `-nostartfiles` |
 | 链接报 `cannot find -lc` | 工具链没有 newlib 或没有 rv32i multilib |
