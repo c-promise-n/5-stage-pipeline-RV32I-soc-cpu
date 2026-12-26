@@ -6,6 +6,7 @@ module soc_top #(
 ) (
     input  wire        clk,
     input  wire        rst,
+    input  wire        uart_rx,
     output wire        uart_tx
 );
     //debug signals-------
@@ -72,6 +73,7 @@ module soc_top #(
     uart_top u_uart_top (
         .clk_100MHz (clk),
         .rst        (rst),
+        .rx_i       (uart_rx),
         .addr       (uart_addr),
         .wdata      (uart_wdata),
         .strb       (uart_wstrb),

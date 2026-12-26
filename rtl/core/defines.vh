@@ -82,4 +82,10 @@
 `define WB_SEL_ALU     2'b00    // alu_result
 `define WB_SEL_MEM     2'b01    // load data
 `define WB_SEL_PC4     2'b10    // pc_plus4
+
+
+// mmio接口地址
+`define MMIO_ADDR_UART_TXDATA 32'h8000_0000 
+`define MMIO_ADDR_UART_RXDATA 32'h8000_0004
+`define MMIO_ADDR_UART_STATUS 32'h8000_0008
 `endif

@@ -8,6 +8,7 @@ module tb_soc_top;
 
     reg clk;
     reg rst;
+    reg uart_rx;
     wire uart_tx;
 
     reg benchmark_active;
@@ -41,6 +42,7 @@ module tb_soc_top;
     soc_top dut (
         .clk(clk),
         .rst(rst),
+        .uart_rx(uart_rx),
         .uart_tx(uart_tx)
     );
 
@@ -208,6 +210,7 @@ module tb_soc_top;
     initial begin
         clk = 1'b0;
         rst = 1'b1;
+        uart_rx = 1'b1;
         benchmark_active = 1'b0;
         errors = 0;
         uart_rx_active = 1'b0;
