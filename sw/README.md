@@ -1,5 +1,7 @@
 # Basys 3 上的 RV32I 裸机程序
 
+**要做排序验收演示，请先看[实板操作指南](demo/README.md)。** 分支已提供预编译的 [sort.hex](demo/sort.hex) 和 [sort.html](demo/sort.html)。下文的默认构建会把 `sw/build/main.hex` 切换回回显程序。
+
 默认程序 [apps/board.c](apps/board.c) 在每次复位后检查 `.data` 初值、`.bss` 清零和两个 RAM 字的读写，然后一直回显串口收到的字节。原有的 [newlib 示例](apps/hello.c) 可单独构建。以下命令均在仓库根目录执行。
 
 ## 1. 生成 RAM 镜像
