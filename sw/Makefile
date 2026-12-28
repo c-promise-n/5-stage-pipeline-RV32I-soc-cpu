@@ -1,86 +1,69 @@
-# sw/Makefile —— 流水线版本的裸机软件（newlib + 桩函数）
-#
-#   make          构建 build/main.elf / main.bin / main.hex / main.coe
-#   make check    检查镜像是否在容量预算内
-#   make dis      反汇编（源码混排）
-#   make size     段大小
-#   make clean
-#
-# 工具链：必须带 newlib
-#   WSL:   sudo apt install gcc-riscv64-unknown-elf
-#   xpack: riscv-none-elf-gcc（自带 newlib）
-#   brew 的 riscv64-elf-gcc 只有编译器、没有 libc，不能用（见 README）
-
-CROSS   ?= riscv64-unknown-elf-
+# 默认构建上板自检及串口回显。make APP=apps/hello.c 使用 newlib-nano。
+CROSS ?= $(firstword $(foreach p,riscv64-unknown-elf- riscv-none-elf- riscv64-elf- riscv32-unknown-elf-,\
+           $(if $(shell command -v $(p)gcc),$(p))) riscv64-unknown-elf-)
 CC      := $(CROSS)gcc
 OBJCOPY := $(CROSS)objcopy
 OBJDUMP := $(CROSS)objdump
 SIZE    := $(CROSS)size
-
+NM      := $(CROSS)nm
 PYTHON  ?= python3
-ROOT    := $(abspath ..)
 BUILD   := build
-
-APP     ?= apps/hello.c
-FLOAT   ?= 0                # 1 = 打开 %f（链接 -u _printf_float，+软浮点）
+FLOAT   ?= 0
+APP     ?= $(if $(filter 1,$(FLOAT)),apps/hello.c,apps/board.c)
+NEWLIB  ?= $(if $(filter apps/board.c,$(APP)),0,1)
 
 ARCH    := -march=rv32i -mabi=ilp32
-CFLAGS  := $(ARCH) -Os -g -Wall -Wextra \
-           -ffreestanding -fno-builtin -fno-common -fno-stack-protector \
-           -ffunction-sections -fdata-sections -msmall-data-limit=0 \
-           -I. -MMD -MP
-LDFLAGS := $(ARCH) -nostartfiles -T link.ld \
-           -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
-           -Wl,-Map=$(BUILD)/main.map -Wl,--print-memory-usage
+CFLAGS  := $(ARCH) -Os -g -Wall -Wextra -ffreestanding -fno-builtin \
+           -fno-common -fno-stack-protector -ffunction-sections -fdata-sections \
+           -msmall-data-limit=0 -I.
+LDFLAGS := -T link.ld -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
+           -Wl,-Map=$(BUILD)/main.map
+SOURCES := crt0.S uart.c $(APP)
+LDLIBS  := -lgcc
 
-# 注意：不要显式写 -lc。-nostartfiles 仍会链接默认库，
-# --specs=nano.specs 会把 -lc 映射成 libc_nano.a；再写 -lc 会去拉完整版 libc。
-LDLIBS  := --specs=nano.specs --specs=nosys.specs -lgcc
-
+ifeq ($(NEWLIB),1)
+SOURCES += syscalls.c
+CFLAGS  += -DUSE_NEWLIB
+LDFLAGS += -nostartfiles --specs=nano.specs --specs=nosys.specs
 ifeq ($(FLOAT),1)
 LDLIBS  += -u _printf_float
 CFLAGS  += -DDEMO_FLOAT=1
 endif
+else
+LDFLAGS += -nostdlib
+endif
 
-OBJS := $(BUILD)/crt0.o $(BUILD)/syscalls.o $(BUILD)/uart.o $(BUILD)/app.o
+.DELETE_ON_ERROR:
+.PHONY: all check dis size clean preflight FORCE
+all: $(BUILD)/main.hex $(BUILD)/main.coe
 
-.PHONY: all preflight check dis size clean
-
-all: preflight $(BUILD)/main.hex $(BUILD)/main.coe
-
-# 先检查工具链是否真的带 newlib，避免报 "cannot read spec file 'nano.specs'" 这种天书
 preflight:
-	@$(CC) -march=rv32i -mabi=ilp32 -print-file-name=libc.a 2>/dev/null | grep -q '^/' || { \
-		echo "错误：$(CC) 找不到 newlib 的 libc.a"; \
-		echo "  brew 的 riscv64-elf-gcc 只有编译器、没有 libc。"; \
-		echo "  请改用 WSL 的 gcc-riscv64-unknown-elf，或 xpack 的 riscv-none-elf-gcc。"; \
-		echo "  详见 sw/README.md 第 2 节。"; \
-		exit 1; }
+	@command -v $(CC) >/dev/null || { echo "找不到 $(CC)，请指定 CROSS=工具链前缀"; exit 1; }
+ifeq ($(NEWLIB),1)
+	@test -f "$$($(CC) $(ARCH) -print-file-name=libc_nano.a)" || \
+	    { echo "$(CC) 缺少 rv32i/ilp32 newlib-nano，请使用 xPack 或 make APP=apps/board.c"; exit 1; }
+endif
 
-$(BUILD)/%.o: %.c | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+# 源文件很少，每次直接编译链接，切换应用和工具链时不会复用旧对象。
+$(BUILD)/main.elf: FORCE | $(BUILD) preflight
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LDLIBS)
+	$(SIZE) $@
 
-$(BUILD)/%.o: %.S | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/app.o: $(APP) | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/main.elf: $(OBJS) link.ld | preflight
-	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
-	@$(SIZE) $@
-
-$(BUILD)/main.bin: $(BUILD)/main.elf
+$(BUILD)/main.bin: $(BUILD)/main.elf FORCE
 	$(OBJCOPY) -O binary $< $@
 
-$(BUILD)/main.hex: $(BUILD)/main.bin $(ROOT)/scripts/bin2hex.py
-	$(PYTHON) $(ROOT)/scripts/bin2hex.py $< $@
+# unified_ram 读满 8192 个字，避免镜像末尾为 X。
+$(BUILD)/main.hex: $(BUILD)/main.elf ../scripts/bin2hex.py FORCE
+	$(OBJCOPY) -O binary --pad-to=0x8000 $< $(BUILD)/ram.bin
+	$(PYTHON) ../scripts/bin2hex.py $(BUILD)/ram.bin $@
 
-$(BUILD)/main.coe: $(BUILD)/main.bin $(ROOT)/scripts/bin2hex.py
-	$(PYTHON) $(ROOT)/scripts/bin2hex.py $< $@ --coe
+$(BUILD)/main.coe: $(BUILD)/main.bin ../scripts/bin2hex.py FORCE
+	$(PYTHON) ../scripts/bin2hex.py $< $@ --coe
 
-check: $(BUILD)/main.elf
-	$(PYTHON) $(ROOT)/scripts/sw_size_check.py $(BUILD)/main.elf --max 24576
+check: all
+	@test "$$(wc -l < $(BUILD)/main.hex)" -eq 8192
+	@used=$$($(NM) -t d $(BUILD)/main.elf | awk '$$3=="__heap_start" {print $$1+0}'); \
+	    echo "RAM（含 .data 副本及对齐）$$used / 24576 字节"; test "$$used" -le 24576
 
 dis: $(BUILD)/main.elf
 	$(OBJDUMP) -d -S $<
@@ -94,4 +77,11 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
--include $(OBJS:.o=.d)
+# 与 work/riscv_soc/riscv_soc.runs/synth_1 的目录深度一致。
+.PHONY: sim
+sim:
+	$(MAKE) check APP=apps/board.c NEWLIB=0 FLOAT=0
+	mkdir -p $(BUILD)/sim/run
+	iverilog -g2012 -DSYNTHESIS -I../rtl/core -s tb_board -o $(BUILD)/board.vvp \
+	    ../rtl/core/*.v ../rtl/soc/*.v ../rtl/top/*.v tests/tb_board.sv
+	cd $(BUILD)/sim/run && vvp ../../board.vvp

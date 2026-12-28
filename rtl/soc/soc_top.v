@@ -2,7 +2,7 @@
 `default_nettype none
 
 module soc_top #(
-    parameter RAM_INIT_FILE = ""
+    parameter RAM_INIT_FILE = `ifdef SYNTHESIS "../../../../sw/build/main.hex" `else "" `endif
 ) (
     input  wire        clk,
     input  wire        rst,
