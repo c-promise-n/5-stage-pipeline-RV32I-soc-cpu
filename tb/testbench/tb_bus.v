@@ -113,6 +113,12 @@ module tb_bus;
         rd(32'h8000_0004);
         chk1(uart_re, 1'b1);
 
+        $display("case5b: UART status 0x8000_0008");
+        rd(32'h8000_0008);
+        chk1(uart_re, 1'b1);
+        chk1(uart_we, 1'b0);
+        chk32(uart_addr, 32'h8000_0008);
+
         $display("case6: exit 0x8000_2010");
         wr(32'h8000_2010, 32'h0000_0005);
         chk1(exit_we, 1'b1);
