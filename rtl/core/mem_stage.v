@@ -22,6 +22,7 @@
 //    wstrb=4'b0001 时拉高）；不要接 mem_wb.stall。
 //=============================================================================
 `timescale 1ns/1ps
+`include "../core/defines.vh"
 
 module mem_stage (
     // 来自 EX/MEM 寄存器
@@ -104,7 +105,7 @@ module mem_stage (
         .exit_wdata (exit_wdata)
     );
     wire uart_tx_busy = uart_we &&
-                    (uart_addr == 32'h8000_0000) &&
+                    (uart_addr == `MMIO_ADDR_UART_TXDATA) &&
                     uart_rdata[0];
 
     assign mem_stall = uart_tx_busy && (uart_wstrb == 4'b0001);

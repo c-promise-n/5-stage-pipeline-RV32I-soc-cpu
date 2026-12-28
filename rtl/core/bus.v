@@ -7,8 +7,9 @@
 //-----------------------------------------------------------------------------
 //  地址映射
 //    0x0000_0000 - 0x0000_7FFF   RAM（32 KB）
-//    0x8000_0000                  UART TX / status
-//    0x8000_0004                  UART RX / status
+//    0x8000_0000                  UART TXDATA（写）
+//    0x8000_0004                  UART RXDATA（读）
+//    0x8000_0008                  UART STATUS（读）
 //    0x8000_2010                  退出寄存器（写）
 //    其余地址未映射，写丢弃。
 //
@@ -19,6 +20,7 @@
 //    exit_* 接 exit_reg。
 //=============================================================================
 `timescale 1ns/1ps
+`include "../core/defines.vh"
 
 module bus (
     input  wire [31:0] addr,
@@ -47,8 +49,9 @@ module bus (
     localparam [31:0] EXIT_ADDR = 32'h8000_2010;
 
     wire sel_ram  = ((addr & RAM_MASK) == 32'h0000_0000);
-    wire sel_uart = (addr[31:2] == 30'h2000_0000) ||
-                    (addr[31:2] == 30'h2000_0001);
+    wire sel_uart = (addr == `MMIO_ADDR_UART_TXDATA) ||
+                    (addr == `MMIO_ADDR_UART_RXDATA) ||
+                    (addr == `MMIO_ADDR_UART_STATUS);
     wire sel_exit = (addr == EXIT_ADDR);
 
     assign ram_addr  = {addr[31:2], 2'b00};
@@ -56,7 +59,7 @@ module bus (
     assign ram_wstrb = wstrb;
     assign ram_we    = we && sel_ram;
 
-    assign uart_addr  = {addr[31:2], 2'b00};
+    assign uart_addr  = addr;
     assign uart_wdata = wdata;
     assign uart_wstrb = wstrb;
     assign uart_we    = we && sel_uart;
