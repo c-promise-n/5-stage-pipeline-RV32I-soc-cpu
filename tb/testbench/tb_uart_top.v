@@ -8,6 +8,7 @@ module tb_uart_top;
 
     reg clk_100MHz;
     reg rst;
+    reg rx_i;
     reg [31:0] addr;
     reg [31:0] wdata;
     reg [3:0] strb;
@@ -27,6 +28,7 @@ module tb_uart_top;
     ) dut (
         .clk_100MHz(clk_100MHz),
         .rst(rst),
+        .rx_i(rx_i),
         .addr(addr),
         .wdata(wdata),
         .strb(strb),
@@ -97,6 +99,7 @@ module tb_uart_top;
     initial begin
         clk_100MHz = 1'b0;
         rst = 1'b1;
+        rx_i = 1'b1;
         addr = 32'b0;
         wdata = 32'b0;
         strb = 4'b0;
@@ -107,11 +110,17 @@ module tb_uart_top;
         repeat (4) @(negedge clk_100MHz);
         rst = 1'b0;
         repeat (2) @(posedge clk_100MHz);
+        addr = 32'h8000_0008;
+        strb = 4'b0001;
+        bus_re = 1'b1;
         #1;
         check(tx_o == 1'b1, "TX line idles high after reset");
-        check(rdata == 32'b0, "TX status is idle after reset");
+        check(rdata[31:3] == 29'b0, "Idle status upper bits are zero");
+        check(rdata[2:1] == 2'b01, "Idle status reports RX FIFO empty");
+        check(rdata[0] == 1'b0, "Idle status reports TX not busy");
         check(invalid_addr == 1'b0, "No invalid address while bus idle");
         check(invalid_strb == 1'b0, "No invalid strobe while bus idle");
+        bus_re = 1'b0;
 
         write_tx(32'h0000_00A6, 4'b0010);
         repeat (4) @(posedge clk_100MHz);
@@ -120,7 +129,7 @@ module tb_uart_top;
         check(rdata[0] == 1'b0, "Invalid strobe leaves TX idle");
 
         @(negedge clk_100MHz);
-        addr = 32'h8000_0008;
+        addr = 32'h8000_000c;
         wdata = 32'h0000_005A;
         strb = 4'b0001;
         bus_we = 1'b1;
@@ -149,10 +158,12 @@ module tb_uart_top;
         wait_bit_centers(BIT_CYCLES);
         check(tx_o == 1'b1, "Stop bit is high");
 
-        addr = 32'h8000_0004;
+        addr = 32'h8000_0008;
+        strb = 4'b0001;
         bus_re = 1'b1;
         #1;
-        check(rdata[31:1] == 31'b0, "Status register upper bits are zero");
+        check(rdata[31:3] == 29'b0, "Status register upper bits are zero");
+        check(rdata[2:1] == 2'b01, "Status reports RX FIFO empty");
         check(rdata[0] == 1'b1, "Status reports TX busy during frame");
 
         i = 0;

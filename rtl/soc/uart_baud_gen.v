@@ -5,7 +5,7 @@
 module uart_boud_gen
 #(
     parameter CLK_FREQ = 100_000_000,
-    parameter BAUD_RATE = 921_600
+    parameter BAUD_RATE = 115200
 )(
     input clk_100MHz,
     input rst,

@@ -25,7 +25,7 @@
 // 当strb不为0001时，不输出tx，invalid_strb为1
 // 
 //////////////////////////////////////////////////////////////////////////////////
-
+`include "../core/defines.vh"
 module uart_reg (
     input clk,
     input rst,
@@ -36,36 +36,49 @@ module uart_reg (
     input [3:0] strb,
     input bus_we,
     input bus_re,
-    output [31:0] rdata,
-    output invalid_addr,    //if addr is not 0x8000_0000 or 0x8000_0004, active
+    output reg [31:0] rdata,
+    output invalid_addr,    //if addr is not 0x8000_0000 or 0x8000_0004 or 0x8000_0008, active
     output invalid_strb,
 
     // uart_tx
+    input fifo_full,
+    input fifo_empty,
     input tx_busy,          //tx_busy signal from uart_tx
+    input [7:0] rx_data,
     output reg tx_valid_pulse,
     output [7:0] tx_data
 );
 
+assign invalid_addr = (bus_we | bus_re) & (!(addr == `MMIO_ADDR_UART_TXDATA | addr == `MMIO_ADDR_UART_RXDATA | addr == `MMIO_ADDR_UART_STATUS));
+assign invalid_strb = (bus_we & addr == `MMIO_ADDR_UART_TXDATA & (!(strb == 4'b0001))) | (bus_re & addr == `MMIO_ADDR_UART_RXDATA & (!(strb == 4'b0001))) | (bus_re & addr == `MMIO_ADDR_UART_STATUS & (!(strb == 4'b0001)));
+
 // uart tx reg
 reg [7:0] tx_data_reg;
-assign invalid_addr = (bus_we | bus_re) & (!(addr == 32'h8000_0000 | addr == 32'h8000_0004 ));
-assign invalid_strb = bus_we & addr == 32'h8000_0000 & (!(strb == 4'b0001));
-assign tx_data = tx_data_reg;
 always @(posedge clk) begin
     if (rst) begin
         tx_data_reg <= 8'b1111_1111;
         tx_valid_pulse <= 1'b0;
     end
-    else if (bus_we & addr == 32'h8000_0000 & strb == 4'b0001 & !tx_busy) begin
+    else if (bus_we & addr == `MMIO_ADDR_UART_TXDATA & strb == 4'b0001 & !tx_busy) begin
         tx_data_reg <= wdata[7:0];
         tx_valid_pulse <= 1'b1;
     end
     else
         tx_valid_pulse <= 1'b0;
 end
+assign tx_data = tx_data_reg;
+
+
 
 // uart state reg
 // 由于busy本身就是一个寄存器，并且已经在uart_tx中打了一拍延时，此处不要需要再加一层触发器
-assign rdata = {31'b0, tx_busy};
+always @(*) begin
+    if (rst)
+        rdata = 32'b0;
+    else if (bus_re & addr == `MMIO_ADDR_UART_RXDATA & strb == 4'b0001)
+        rdata = {24'b0, rx_data};
+    else
+        rdata = {29'b0, fifo_full, fifo_empty, tx_busy};
+end
 
 endmodule

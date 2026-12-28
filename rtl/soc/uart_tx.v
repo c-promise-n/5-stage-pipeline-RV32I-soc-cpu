@@ -23,7 +23,7 @@
 
 module uart_tx 
 #(
-    parameter BAUD_RATE = 921_600
+    parameter BAUD_RATE = 115200
 )
 (
     input clk_100MHz,
