@@ -18,7 +18,12 @@
 //          rdata[0]:TX_BUSY, 1'b1 busy, 1'b0 avaiable
 //          其余位默认置0
 //      - 写入请求后， tx_valid_pulse和tx_busy 在下一个时钟沿才会改变，
-//          所以刚接受请求后的一个周期内状态读数可能仍显示未忙【注意此时序问题！】
+//          所以刚接受请求后的一个周期内状态读数可能仍显示为忙【注意此时序问题！】
+// - Revision 0.0.2: 2026/12/28
+//      - 新增UART RX数据读接口：地址为0x8000_0004且strb为0001时，返回rx_data低8位；
+//          其余位默认置0
+//      - 扩展状态寄存器：地址为0x8000_0008时，rdata[0]为tx_busy，rdata[1]为
+//          fifo_empty，rdata[2]为fifo_full，其余位默认置0
 //
 // Additional Comments:
 // 当地址不为0x8000_0000 or 0x8000_0004时，不输出tx，同时invalid_addr变为1

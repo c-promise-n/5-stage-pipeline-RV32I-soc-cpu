@@ -1,4 +1,5 @@
 `timescale 1ns/1ps
+`include "../core/defines.vh"
 //////////////////////////////////////////////////////////////////////////////////
 // Engineer: Pinfeng_Song
 // 
@@ -33,9 +34,7 @@ module uart_top (
 
     output tx_o
 );
-    parameter BAUD_RATE = 115200;
-
-    localparam [31:0] UART_RXDATA_ADDR = 32'h8000_0004;
+    parameter BAUD_RATE = `UART_BAUD_RATE;
     localparam [3:0] UART_BYTE_STRB = 4'b0001;
 
     wire tx_busy;
@@ -48,7 +47,7 @@ module uart_top (
     wire rx_fifo_empty;
     wire [4:0] rx_fifo_count;
     wire rx_fifo_pop;
-    assign rx_fifo_pop = !rst && bus_re && (addr == UART_RXDATA_ADDR) && (strb == UART_BYTE_STRB);
+    assign rx_fifo_pop = !rst && bus_re && (addr == `MMIO_ADDR_UART_RXDATA) && (strb == UART_BYTE_STRB);
 
     uart_rx #(
         .BAUD_RATE(BAUD_RATE)
