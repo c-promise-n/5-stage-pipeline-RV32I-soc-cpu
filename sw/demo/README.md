@@ -1,52 +1,38 @@
 # Basys 3 · RV32I 排序演示操作指南
 
-在 `demo/uart-sort` 分支中，板上的 CPU 负责比较、交换、写回 RAM 和校验结果。电脑运行 [sort.html](sort.html)，通过 USB 串口发指令并显示 CPU 返回的数组。该分支沿用回显版的硬件和 RAM 初始化路径。
+在 `demo/uart-sort` 分支中，板上的 CPU 负责比较、交换、写回 RAM 和校验结果。电脑运行 [sort.html](sort.html)，通过 USB 串口发指令并显示 CPU 返回的数组。**本分支直接加载 `sw/demo/sort.hex`，原来的 `sw/build/main.hex` 保持不变。** 两份镜像可以同时保存在工程中，每份 bitstream 启动一个程序。
 
 - **只看演示效果**　下载分支到本地，用桌面版 Edge 或 Chrome 打开 `sw/demo/sort.html`，选择「乱序」并点「运行」。此时右上角标明「RTL 仿真回放」，数据来自 Verilator 对 SoC 串口引脚的仿真。
 - **实板验收**　完成下面的步骤，确认右上角显示「实板在线」后再开始。仓库提供[预编译镜像](sort.hex)，Windows 上无需安装 Make 或 RISC-V 编译器。
 
-## 1. 取得演示分支
+## 1. 手动更新已有回显工程
 
-已有仓库时，先保存本地修改，在仓库根目录打开 PowerShell。
+1. 从 [demo/uart-sort 分支](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/demo/uart-sort) 选择 **Code → Download ZIP**，解压到单独的文件夹。也可以使用本次提供的手动更新包。
+2. 将解压出的 `sw/demo` 文件夹复制到原工程的 `sw` 目录下，确保有 `sw/demo/sort.hex` 和 `sw/demo/sort.html`。保留原工程的 `sw/build/main.hex`。
+3. 在原工程的 Vivado **Sources** 中打开 `rtl/soc/soc_top.v`，只将 `RAM_INIT_FILE` 参数里的 `../../../../sw/build/main.hex` 改为 `../../../../sw/demo/sort.hex`，保留原有条件编译语句并保存。若已经使用本分支最新版，以上文件已就位，可直接进行第 2 节。
+
+也可以在仓库根目录通过 Git 更新。运行前请先保存本地改动。
 
 ```powershell
 git fetch origin
 git switch demo/uart-sort
 git pull --ff-only origin demo/uart-sort
-git branch --show-current
 ```
 
-最后一行应为 `demo/uart-sort`。如果还没有仓库，改用以下两条命令。
+## 2. 检查镜像和原 bitstream
 
-```powershell
-git clone -b demo/uart-sort https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu.git
-Set-Location .\5-stage-pipeline-RV32I-soc-cpu
-```
+| 用途 | 文件 | 操作 |
+| --- | --- | --- |
+| 排序验收 | `sw/demo/sort.hex` | 由本分支的顶层直接加载，文件名不变 |
+| 原回显程序 | `sw/build/main.hex` | 原样保留，演示时无需访问 |
+| 已验证的回显 bitstream | `work/riscv_soc/riscv_soc.runs/impl_1/soc_top.bit` | 如要快速切回，重置综合运行前另存为工程输出目录之外的 `echo.bit` |
 
-## 2. 备份回显版，换入排序固件
-
-在仓库根目录运行下面的命令。每次操作会在 `work` 下新建一个带时间戳的目录，保留当前的 HEX 和已有的 bitstream。请记下打印的目录，以便恢复。
-
-```powershell
-$backup = ".\work\backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
-$bit = '.\work\riscv_soc\riscv_soc.runs\impl_1\soc_top.bit'
-$hex = '.\sw\build\main.hex'
-New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
-if (Test-Path $hex) { Copy-Item $hex $backup -ErrorAction Stop }
-if (Test-Path $bit) { Copy-Item $bit $backup -ErrorAction Stop }
-Write-Host "备份目录 $backup"
-New-Item -ItemType Directory -Force .\sw\build | Out-Null
-Copy-Item .\sw\demo\sort.hex $hex -Force -ErrorAction Stop
-(Get-Content $hex).Count
-(Get-FileHash $hex).Hash -eq (Get-FileHash .\sw\demo\sort.hex).Hash
-```
-
-应依次看到 `8192` 和 `True`。综合前请勿运行默认的 `make -C sw`、`make -C sw check` 或 `make -C sw sim`，这些命令会把镜像换回回显版。
+若此前已经用排序镜像覆盖了原 HEX，请先从原备份恢复回显镜像。新路径不依赖这份备份。
 
 ## 3. 重新生成并下载 bitstream
 
 1. 已经跑通回显时，直接打开同一仓库中的 `work/riscv_soc/riscv_soc.xpr`。只有首次建工程才需要从仓库根目录在 Vivado Tcl Console 执行 `source scripts/create_project.tcl`。该脚本会删除并重建 `work/riscv_soc`。
-2. 确认顶层是 `soc_top`。仓库默认综合目录为 `work/riscv_soc/riscv_soc.runs/synth_1`，综合时的 `RAM_INIT_FILE` 为 `../../../../sw/build/main.hex`。沿用原目录结构即可。
+2. 确认顶层是 `soc_top`。仓库默认综合目录为 `work/riscv_soc/riscv_soc.runs/synth_1`，综合时的 `RAM_INIT_FILE` 为 `../../../../sw/demo/sort.hex`。若 Vivado 工程另行覆盖了这个参数，请同步更新或移除覆盖。
 3. 如果已有综合结果，在 **Design Runs** 右键 `synth_1`，选择 **Reset Run**。再点 **Generate Bitstream**，允许重新运行综合和实现。检查日志中没有 `readmemh` 文件加载错误，确认 100 MHz 时序满足要求。
 4. 连接 Basys 3 的 PROG USB 数据线，打开电源。在 Vivado 选择 **Open Hardware Manager → Open Target → Auto Connect → Program Device**，下载新生成的 `work/riscv_soc/riscv_soc.runs/impl_1/soc_top.bit`。
 5. 按下再松开中央 **BTNC** 键，等一秒。仅替换电脑上的 HEX 或按复位键无法更新已下载的布线和 BRAM 初值。
@@ -90,8 +76,8 @@ python -m http.server 8080 --bind 127.0.0.1 --directory sw/demo
 | --- | --- |
 | 显示「RTL 仿真回放」 | 当前是离线记录，先连接板子。若连接后按了 BTNC，请重新连接。 |
 | 串口无法打开 | 关闭其他终端和同一页面的其他标签页，确认选择正确 COM 口。 |
-| 仍然看到 Echo ready | 复核第 2 步的文件比较结果，再重置综合运行，重新生成并下载最新 bitstream。 |
-| 需要恢复原回显 | 在 Hardware Manager 下载第 2 步备份的旧 bitstream。将备份目录里的 main.hex 复制回 sw/build/main.hex，供下次综合使用。切换 Git 分支不会自动恢复这个被忽略的文件。 |
+| 仍然看到 Echo ready | 检查 Vivado 使用的顶层文件和参数路径是否指向 `sw/demo/sort.hex`，再重置综合运行并下载新 bitstream。 |
+| 需要恢复原回显 | 直接在 Hardware Manager 下载保留的 `echo.bit`。如需重新综合回显版，将参数路径改回 `../../../../sw/build/main.hex`，再生成并下载 bitstream。 |
 
 若要单独检查 UART，请先让浏览器断开连接。打开串口助手，设置 115200、8N1、无流控，按行发送 ASCII 命令，每行末尾加 LF 或 CRLF。
 
@@ -106,10 +92,10 @@ python -m http.server 8080 --bind 127.0.0.1 --directory sw/demo
 
 ## 可选：从源码重新构建
 
-修改 [sw/apps/sort.c](../apps/sort.c) 后，可在有 GNU Make、Python 3 和 RV32I 交叉工具链的环境中从仓库根目录执行以下命令，直接生成 `sw/build/main.hex`。接着从第 3 步开始，跳过预编译镜像复制步骤。
+修改 [sw/apps/sort.c](../apps/sort.c) 后，可在有 GNU Make、Python 3 和 RV32I 交叉工具链的环境中从仓库根目录执行以下命令，在 `sw/build/sort/` 中独立构建、检查容量并更新 `sw/demo/sort.hex`。该命令不改动原来的 `sw/build/main.hex`。随后从第 3 节开始重新生成 bitstream。
 
 ```sh
-make -C sw check APP=apps/sort.c NEWLIB=0
+make -C sw sort
 ```
 
 网页内嵌的离线记录对应本分支的预编译镜像。修改固件不会自动刷新离线记录。

@@ -7,10 +7,11 @@ OBJDUMP := $(CROSS)objdump
 SIZE    := $(CROSS)size
 NM      := $(CROSS)nm
 PYTHON  ?= python3
-BUILD   := build
 FLOAT   ?= 0
 APP     ?= $(if $(filter 1,$(FLOAT)),apps/hello.c,apps/board.c)
-NEWLIB  ?= $(if $(filter apps/board.c,$(APP)),0,1)
+NEWLIB  ?= $(if $(filter apps/board.c apps/sort.c,$(APP)),0,1)
+# 排序演示单独构建，保留原来的 build/main.hex。
+BUILD   := $(if $(filter apps/sort.c,$(APP)),build/sort,build)
 
 ARCH    := -march=rv32i -mabi=ilp32
 CFLAGS  := $(ARCH) -Os -g -Wall -Wextra -ffreestanding -fno-builtin \
@@ -34,8 +35,12 @@ LDFLAGS += -nostdlib
 endif
 
 .DELETE_ON_ERROR:
-.PHONY: all check dis size clean preflight FORCE
+.PHONY: all sort check dis size clean preflight FORCE
 all: $(BUILD)/main.hex $(BUILD)/main.coe
+
+sort:
+	$(MAKE) check APP=apps/sort.c NEWLIB=0 FLOAT=0
+	cp build/sort/main.hex demo/sort.hex
 
 preflight:
 	@command -v $(CC) >/dev/null || { echo "找不到 $(CC)，请指定 CROSS=工具链前缀"; exit 1; }

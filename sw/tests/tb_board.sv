@@ -1,11 +1,11 @@
 `timescale 1ns/1ps
-// 不直接写 RAM，验证综合使用的默认路径、真实串口波形和按键复位。
+// 回显测试显式选择回显镜像，独立于演示分支的综合默认值。
 module tb_board;
     localparam real BIT_NS = 1.0e9 / 115200;
     reg clk = 0, rst = 1, rx = 1;
     wire tx;
     always #5 clk = ~clk;
-    soc_top dut (.clk(clk), .rst(rst), .uart_rx(rx), .uart_tx(tx));
+    soc_top #(.RAM_INIT_FILE("../../../../sw/build/main.hex")) dut (.clk(clk), .rst(rst), .uart_rx(rx), .uart_tx(tx));
 
     always @(posedge clk) begin
         if (!rst && !dut.rst_sync) begin
