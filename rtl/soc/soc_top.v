@@ -36,9 +36,17 @@ module soc_top #(
     wire [3:0]  exit_wstrb;
     wire [31:0] exit_wdata;
 
+    wire rst_sync;
+
+    reset_sync u_reset_sync (
+        .clk      (clk),
+        .rst      (rst),
+        .rst_sync (rst_sync)
+    );
+
     cpu_top u_cpu_top (
         .clk        (clk),
-        .rst        (rst),
+        .rst        (rst_sync),
         .inst_addr  (inst_addr),
         .inst_data  (inst_data),
         .ram_addr   (ram_addr),
@@ -72,7 +80,7 @@ module soc_top #(
 
     uart_top u_uart_top (
         .clk_100MHz (clk),
-        .rst        (rst),
+        .rst        (rst_sync),
         .rx_i       (uart_rx),
         .addr       (uart_addr),
         .wdata      (uart_wdata),
@@ -87,7 +95,7 @@ module soc_top #(
 
     exit_reg u_exit_reg (
         .clk        (clk),
-        .rst        (rst),
+        .rst        (rst_sync),
         .we         (exit_we),
         .wstrb      (exit_wstrb),
         .wdata      (exit_wdata),
