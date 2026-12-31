@@ -1,6 +1,8 @@
 # Basys 3 上的 RV32I 裸机程序
 
-**本分支默认加载 [UART Bootloader](boot/boot.hex)。** 请先看 [RV32I Studio 上板和交互式 C 编程指南](boot/README.md)。独立的[排序演示](demo/README.md)和下文的回显程序都需要切换初始化镜像并重新生成 bitstream。
+[下载 Windows x64 单文件版（约 48 MiB）](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio.exe) · [下载打包源码 ZIP](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio-Windows-source.zip)
+
+**本分支默认加载 [UART Bootloader](boot/boot.hex)。** 验收电脑上双击 `sw\boot\windows\RV32I-Studio.exe` 即可启动。首次配置开发板请看 [RV32I Studio 上板和交互式 C 编程指南](boot/README.md)。需要重新打包时请看 [Windows 构建说明](boot/windows/README.md)。独立的[排序演示](demo/README.md)和下文的回显程序都需要切换初始化镜像并重新生成 bitstream。
 
 默认软件构建目标 [apps/board.c](apps/board.c) 在每次复位后检查 `.data` 初值、`.bss` 清零和两个 RAM 字的读写，然后一直回显串口收到的字节。原有的 [newlib 示例](apps/hello.c) 可单独构建。以下命令均在仓库根目录执行。
 

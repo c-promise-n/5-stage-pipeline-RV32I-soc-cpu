@@ -1,10 +1,21 @@
 # RV32I Studio · Basys 3 交互式 C 编程指南
 
+[下载 Windows x64 单文件版（约 48 MiB）](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio.exe) · [下载打包源码 ZIP](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio-Windows-source.zip) · [查看打包源码和构建说明](windows/README.md)
+
 在电脑上编写单文件 C 程序，点击 **编译并运行**。本机 GCC 生成 RV32I 机器码，上位机通过 USB 串口下载到开发板。板上 CPU 执行程序，`scanf` 从终端读取输入，`printf` 把结果发回终端。程序正常退出后，立即可以下载下一份程序。
 
 **第一次需要生成含 Bootloader 的 bitstream。** 同一次 FPGA 配置期间，修改 C 程序只需点一次「编译并运行」。用 JTAG 临时配置的板子断电后，重新下载已保存的 bitstream 即可。建议验收前把新旧两份 `.bit` 都另存到 Vivado 输出目录以外。
 
-## 1. 拿到代码
+## 1. 选择要下载的文件
+
+| 当前情况 | 操作 |
+|---|---|
+| 已有含 Bootloader 的 `boot.bit`，或只想在电脑上模拟 | 只需下载上方 EXE，直接看第 2 节。若板子断电后丢失配置，按第 3 节第 4 步重新加载 `boot.bit`。 |
+| 板上还是回显或固定排序程序 | 准备 EXE 和 [boot.hex](boot.hex)，按第 3 节更新原 Vivado 工程。保留旧的 `.bit` 以便切回。 |
+| 首次建立 Vivado 工程 | 下载下面的完整分支，内含 RTL、约束、Bootloader 和 EXE。 |
+| 希望修改或重新打包上位机 | 下载上方源码 ZIP，解压后在包含 `sw` 的目录按 [Windows 构建说明](windows/README.md) 操作。源码包仅含软件部分。 |
+
+### 获取完整工程
 
 [打开 feat/uart-boot-ide 分支](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/feat/uart-boot-ide)，点 **Code → Download ZIP**，解压到简短英文路径，例如 `D:\rv32`。下文假设该目录下直接包含 `rtl`、`scripts` 和 `sw`，请按实际路径调整。也可以在 PowerShell 中克隆到一个新目录。
 
@@ -13,24 +24,25 @@ git clone --branch feat/uart-boot-ide --single-branch https://github.com/c-promi
 cd D:\rv32
 ```
 
-**已有跑通的旧工程时**，最稳妥的做法是保留旧目录，直接在新目录完成后续步骤。若想沿用旧 Vivado 工程，也可以只复制新分支的 `sw/boot/boot.hex` 到旧工程同一相对位置，并在旧工程修改第 3 节的一行参数。电脑端仍从新目录启动，编译依赖新分支的 `sw/uart.c`、`sw/uart.h`、`sw/board.h` 和 `sw/syscalls.c`。保留原工程里的 `sw/build/main.hex` 和 `sw/demo/sort.hex`。前者属于本地构建产物，Git 默认忽略。
+**已有跑通的旧工程时**，最稳妥的做法是保留旧目录，直接在新目录完成后续步骤。若想沿用旧 Vivado 工程，也可以只复制新分支的 `sw/boot/boot.hex` 到旧工程同一相对位置，并在旧工程修改第 3 节的一行参数。电脑端可从任意目录运行 EXE，所需运行库已内置。保留原工程里的 `sw/build/main.hex` 和 `sw/demo/sort.hex`。前者属于本地构建产物，Git 默认忽略。
 
-## 2. Windows 上准备上位机
+## 2. Windows 验收电脑双击启动
 
-1. 先安装 Python 3.10 或更新的 Python 3，确认 PowerShell 中 `py -3 --version` 或 `python --version` 可用。
-2. 如果电脑已有支持 `rv32i/ilp32` 的裸机 GCC 和配套 binutils，且已加入 PATH，可直接跳至下一步。否则在 Windows x64 上双击 **`sw\boot\install-gcc.cmd`**。它从 [xPack 官方发布页](https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/tag/v15.2.0-1) 下载约 444 MiB 的 ZIP，核对 SHA-256 后解压到 `sw\boot\tools`，不修改系统 PATH。建议预留 3 GB 空间。网络受限时可在别处下载 [Windows x64 原始 ZIP](https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v15.2.0-1/xpack-riscv-none-elf-gcc-15.2.0-1-win32-x64.zip)，原名放进 `tools`，再双击安装脚本。
-3. 双击 **`sw\boot\start.cmd`**，保留命令窗口。若默认浏览器不支持串口，请用桌面版 Edge 或 Chrome 访问 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。不要直接打开 HTML。无需安装串口助手、Make、Node 或 Python 第三方包。
-4. 右上角黄色 **本地模拟** 表示当前在浏览器中执行机器码。选「载入示例 → 交互加法」，点「编译并运行」，在右下输入框发送 `17 25`。看到 `17 + 25 = 42` 和返回值 0，即可确认本机编译和交互正常。若只做本地练习可跳过下一节。
+适用于 Windows 10/11 x64，电脑上需有桌面版 Edge 或 Chrome。EXE 内置 RISC-V GCC 15.2.0、Mini、Newlib Nano、编辑器和模拟器，可离线运行。无需安装 Python、Go、GCC 或串口助手。
 
-对应的 PowerShell 操作如下，安装指令只需在缺少工具链时执行一次。
+1. 双击下载的 **`RV32I-Studio.exe`**。完整工程中的位置为 `sw\boot\windows\RV32I-Studio.exe`。首次启动会把约 122 MiB 的工具解压到 `%LOCALAPPDATA%\RV32I-Studio`，建议预留 250 MiB。
+2. **保留启动窗口**。如果界面没有自动打开，用 Edge 或 Chrome 打开窗口显示的本机地址。默认是 `http://127.0.0.1:8765/`，若端口被占用，EXE 会自动选择其他端口。
+3. **离线检查**。右上角黄色「本地模拟」表示程序运行在浏览器内。选择「载入示例 → 交互加法」，点击「编译并运行」，看到输入提示后在右下方发送 `17 25`。应输出 `17 + 25 = 42` 并返回 0。
+4. **实板演示**。若开发板已加载含 Bootloader 的 bitstream，从第 3 节第 5 步连接 COM 口。确认右上角变为绿色「实板在线」后，再点击「编译并运行」。结束时先断开串口，关闭界面，再关闭启动窗口。
+
+### 可选的验收前自检
+
+此 EXE 未做 Windows 代码签名。建议提前在验收机上测试。在 EXE 所在文件夹打开 PowerShell，按下列命令核对文件并测试编译器。预期 SHA-256 见 [Windows 使用说明](windows/README.md)。自检将四个示例分别用两套运行库编译，应看到 8 个 `PASS`。自检无需接板，串口通信需另行验证。
 
 ```powershell
-cd D:\rv32\sw\boot
-.\install-gcc.cmd
-.\start.cmd
+Get-FileHash .\RV32I-Studio.exe -Algorithm SHA256
+.\RV32I-Studio.exe --self-test
 ```
-
-若手动安装，目录层级应类似 `sw\boot\tools\xpack-15.2.0-1\bin\riscv-none-elf-gcc.exe`。也可在同一 PowerShell 窗口中先设置 `$env:CROSS = 'D:\gcc\bin\riscv-none-elf-'` 再启动。macOS/Linux 将对应的交叉编译器加入 PATH 后在仓库根目录运行 `python3 sw/boot/server.py`。本地服务仅监听 127.0.0.1，停止时在窗口按 Ctrl+C。
 
 ## 3. Vivado 首次上板
 
@@ -78,7 +90,7 @@ cd D:\rv32\sw\boot
 
 - 链接器给堆至少预留 2 KiB，因此静态占用上限为 22 KiB，包含对齐。界面显示静态占用和传输字节数，无法测量动态栈深。避免大局部数组和过深递归。
 - 默认 **Mini** 适合验收，支持 `getchar`、`putchar`、`puts`、整数版 `printf` 和 `scanf`。输出可用 `%d %i %u %x %X %s %c %%`，输入可用 `%d %u %x %c` 及限定长度的字符串，例如 `char s[32]; scanf("%31s", s);`。十六进制输入直接写数字，不带 0x。每行发送最多 127 字节，自动附加 LF。先等提示再发下一行。
-- **Newlib Nano** 需要带 nano.specs 的工具链，支持更多标准库函数，占用更大。两种配置都未启用浮点格式化。请显式写 `return 0;`。此环境运行裸机单文件程序，没有操作系统、文件系统和进程隔离。
+- **Newlib Nano** 已集成到 EXE，源码启动时需要带 nano.specs 的工具链，支持更多标准库函数，占用更大。两种配置都未启用浮点格式化。请显式写 `return 0;`。此环境运行裸机单文件程序，没有操作系统、文件系统和进程隔离。
 - 仅运行可信源码。编译器可访问本机头文件，程序能写整块板上 RAM。CRC32 用于检查传输错误。误写加载器区域后需重新 Program Device。
 - 本地模拟执行相同的启动代码和应用机器码，针对示例实现 RV32I 整数指令和串口轮询。它不模拟流水线、波特率和 FIFO 时序，不能用来测 CPI。单批执行上限为 1200 万条指令、64 KiB 输出。
 
@@ -86,8 +98,9 @@ cd D:\rv32\sw\boot
 
 | 现象 | 处理 |
 |---|---|
-| 找不到 GCC、nano.specs | 检查页面底部工具链版本、PATH 和 CROSS。先选 Mini，重启启动脚本。 |
-| 无法打开网页 | 确认启动窗口仍在运行，用完整的 127.0.0.1 地址。端口被旧服务占用时先在旧窗口按 Ctrl+C。 |
+| EXE 报内置编译器缺失或缓存损坏 | 关闭所有 Studio 窗口，重命名 `%LOCALAPPDATA%\RV32I-Studio` 缓存目录，再启动 EXE 重新解压并执行自检。 |
+| Python 版找不到 GCC、nano.specs | 按第 8 节检查页面底部工具链版本、PATH 和 CROSS。先选 Mini，重启启动脚本。 |
+| 无法打开网页 | 确认启动窗口仍在运行，复制窗口显示的完整网址。EXE 可能改用其他端口，浏览器草稿也按端口分别保存。 |
 | 串口打不开或等不到 RVBOOT1 | 检查 COM 口、占用和 bitstream。关闭 Studio 串口后，也可用串口助手设为 115200、8N1、无流控，按 BTNC 或发送 ASCII 问号，应收到 RVBOOT1。测试结束先关闭助手。 |
 | ERR CRC、ERR TIME 或传输超时 | 下载被中断或数据损坏。按 BTNC，重新连接后完整下载，下载期间不要切换页面或发送其他串口数据。 |
 | 程序在等输入 | 发送所需个数的参数，避免在 scanf 格式末尾加空格或换行。 |
@@ -109,3 +122,21 @@ node sw/boot/tests/link.cjs
 ```
 
 测试直接使用随仓库提交的 boot.hex。修改加载器源码后可运行 `python3 sw/boot/build.py loader` 重建镜像，之后需要重新生成 bitstream。仅修改上位机中的应用源码无需此步骤。
+
+## 8. 可选的 Python 源码启动方式
+
+修改网页或调试 Python 编译服务时，可以使用下面的流程。Windows 单文件版已内置工具链，日常演示可以跳过本节。
+
+1. 先安装 Python 3.10 或更新的 Python 3，确认 PowerShell 中 `py -3 --version` 或 `python --version` 可用。
+2. 如果电脑已有支持 `rv32i/ilp32` 的裸机 GCC 和配套 binutils，且已加入 PATH，可直接跳至下一步。否则在 Windows x64 上双击 **`sw\boot\install-gcc.cmd`**。它从 [xPack 官方发布页](https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/tag/v15.2.0-1) 下载约 444 MiB 的 ZIP，核对 SHA-256 后解压到 `sw\boot\tools`，不修改系统 PATH。建议预留 3 GB 空间。网络受限时可在别处下载 [Windows x64 原始 ZIP](https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v15.2.0-1/xpack-riscv-none-elf-gcc-15.2.0-1-win32-x64.zip)，原名放进 `tools`，再双击安装脚本。
+3. 双击 **`sw\boot\start.cmd`**，保留命令窗口。若默认浏览器不支持串口，请用桌面版 Edge 或 Chrome 访问 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。不要直接打开 HTML。无需安装串口助手、Make、Node 或 Python 第三方包。
+
+对应的 PowerShell 操作如下，安装指令只需在缺少工具链时执行一次。
+
+```powershell
+cd D:\rv32\sw\boot
+.\install-gcc.cmd
+.\start.cmd
+```
+
+若手动安装，目录层级应类似 `sw\boot\tools\xpack-15.2.0-1\bin\riscv-none-elf-gcc.exe`。也可在同一 PowerShell 窗口中先设置 `$env:CROSS = 'D:\gcc\bin\riscv-none-elf-'` 再启动。macOS/Linux 将对应的交叉编译器加入 PATH 后在仓库根目录运行 `python3 sw/boot/server.py`。本地服务仅监听 127.0.0.1，停止时在窗口按 Ctrl+C。
