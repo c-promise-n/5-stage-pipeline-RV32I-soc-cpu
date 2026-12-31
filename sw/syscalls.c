@@ -102,11 +102,15 @@ off_t _lseek(int fd, off_t offset, int whence)
 
 __attribute__((noreturn)) void _exit(int status)
 {
-    /* 写 MMIO_EXIT 通知 testbench / 板子；然后停住，绝不返回 */
+#ifdef UART_BOOT_APP
+    extern void boot_return(int) __attribute__((noreturn));
+    boot_return(status);
+#else
     uart_flush();
     *(volatile uint32_t *)(uintptr_t)MMIO_EXIT = (uint32_t)status;
     for (;;)
         ;
+#endif
 }
 
 int _kill(int pid, int sig)

@@ -1,6 +1,6 @@
 # Basys 3 上的 RV32I 裸机程序
 
-**要做排序验收演示，请先看[实板操作指南](demo/README.md)。** 本分支在综合时直接加载 [sort.hex](demo/sort.hex)，无需改动 `sw/build/main.hex`。使用 [sort.html](demo/sort.html) 连接开发板。下文为独立的回显程序说明。
+**本分支默认加载 [UART Bootloader](boot/boot.hex)。** 请先看 [RV32I Studio 上板和交互式 C 编程指南](boot/README.md)。独立的[排序演示](demo/README.md)和下文的回显程序都需要切换初始化镜像并重新生成 bitstream。
 
 默认软件构建目标 [apps/board.c](apps/board.c) 在每次复位后检查 `.data` 初值、`.bss` 清零和两个 RAM 字的读写，然后一直回显串口收到的字节。原有的 [newlib 示例](apps/hello.c) 可单独构建。以下命令均在仓库根目录执行。
 
@@ -19,7 +19,7 @@ make -C sw check
 ## 2. 切换到回显程序并上板
 
 1. 新建工程时，在仓库根目录启动 Vivado 并在 Tcl Console 运行 `source scripts/create_project.tcl`。该脚本会删除并重建 `work/riscv_soc`，已有工程可以直接打开。
-2. 要使用回显程序，将 `rtl/soc/soc_top.v` 中 `RAM_INIT_FILE` 的综合默认路径从 `../../../../sw/demo/sort.hex` 改为 `../../../../sw/build/main.hex`。相对路径以综合目录 `work/riscv_soc/riscv_soc.runs/synth_1` 为起点。自建工程若目录层级不同，按实际综合工作目录覆盖此参数。
+2. 要使用回显程序，将 `rtl/soc/soc_top.v` 中 `RAM_INIT_FILE` 的综合默认路径从 `../../../../sw/boot/boot.hex` 改为 `../../../../sw/build/main.hex`。相对路径以综合目录 `work/riscv_soc/riscv_soc.runs/synth_1` 为起点。自建工程若目录层级不同，按实际综合工作目录覆盖此参数。
 3. 运行综合、实现和 Generate Bitstream。检查综合日志中没有 RAM 文件打开失败的消息，并检查 100 MHz 时序。**每次更换固件都要重新运行综合和实现，再生成并下载 bitstream**。若 Vivado 没有检测到外部 HEX 变化，先对综合运行执行 Reset Run。
 4. 通过 Hardware Manager 下载到 Basys 3。打开 USB 串口，设为 **115200、8N1、无流控、关闭本地回显**，按下再松开中央复位键（U18）。
 

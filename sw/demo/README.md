@@ -1,5 +1,7 @@
 # Basys 3 · RV32I 排序演示操作指南
 
+> 本页步骤针对 `demo/uart-sort`。当前 `feat/uart-boot-ide` 分支默认使用 [Bootloader](../boot/README.md)。使用本页的独立排序网页时，需要先将初始化路径改回 `../../../../sw/demo/sort.hex` 并重新生成 bitstream。
+
 在 `demo/uart-sort` 分支中，板上的 CPU 负责比较、交换、写回 RAM 和校验结果。电脑运行 [sort.html](sort.html)，通过 USB 串口发指令并显示 CPU 返回的数组。**本分支直接加载 `sw/demo/sort.hex`，原来的 `sw/build/main.hex` 保持不变。** 两份镜像可以同时保存在工程中，每份 bitstream 启动一个程序。
 
 - **只看演示效果**　下载分支到本地，用桌面版 Edge 或 Chrome 打开 `sw/demo/sort.html`，选择「乱序」并点「运行」。此时右上角标明「RTL 仿真回放」，数据来自 Verilator 对 SoC 串口引脚的仿真。
