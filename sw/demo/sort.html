@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RV32I · 排序实验台</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#17243b;--dim:#586a81;--blue:#284cde;--line:#d6dfe9;--bar:#779fff;--gold:#ffcb71;--mint:#59dfbf}
+body{margin:0;background:#f1f4f9;color:var(--ink);font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1160px;margin:auto;padding:clamp(14px,3vh,38px) 30px 16px}
+header,.row,.controls,.group,.intro,.legend,.scope,.runline,.details,.brand,.measure,.signal{display:flex;align-items:center}
+header,.row,.intro,.controls,.runline,.details{justify-content:space-between}
+header{margin-bottom:clamp(14px,3vh,30px);gap:10px}
+.brand{gap:14px}.logo{width:46px;height:46px;padding:8px;border-radius:13px;background:var(--blue);color:white}
+h1,h2,p{margin:0}h1{font-size:clamp(20px,2.2vw,28px);letter-spacing:-.6px;line-height:1.3}h2{font-size:23px;line-height:1.35}
+.small{font-size:13px;color:var(--dim)}.mono,code,.measure b,.num,.idx,.label{font-family:Consolas,"SFMono-Regular",monospace;font-variant-numeric:tabular-nums}
+.group{gap:10px}.signal{gap:8px;color:var(--dim);font-size:14px;margin-right:8px}
+.signal:before,.legend span:before{content:"";display:inline-block;background:currentColor;border-radius:50%;width:8px;height:8px}
+.signal.on{color:#00795f;font-weight:bold}.signal.on:before{box-shadow:0 0 0 4px #d2f4e9}
+button,select,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 16px;background:#fff;outline-offset:3px}
+button,select{cursor:pointer;white-space:nowrap;font-weight:550}button:hover:not(:disabled),select:hover{border-color:#8196ec;color:#2545b8}button:disabled,select:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--blue);color:#fff;border-color:transparent;min-width:110px}button.primary:hover:not(:disabled){background:#193abe;color:white}
+#connect{background:var(--ink);color:white}button svg{width:16px;height:16px;vertical-align:-3px;margin-right:7px}
+.board{border-radius:19px;overflow:hidden;box-shadow:0 8px 25px #17325b0b;background:white;border:1px solid #dde3ec}
+.scope{flex-direction:column;align-items:stretch;padding:23px 30px 0;background:#111e35;color:#f5f8ff}
+.label{color:#a8bcdf;font-size:12px;letter-spacing:1.8px;display:block;margin-bottom:4px}
+.measure{gap:26px}.measure>div{color:#b7c8e5;display:flex;align-items:center;gap:12px;font-size:14px}
+.measure b{font-size:30px;line-height:1;color:#fff;font-weight:500}
+.measure>div+div{border-left:1px solid #394967;padding-left:26px}
+.chart{height:clamp(185px,33vh,355px);position:relative;margin:38px 0 38px 34px;display:flex;justify-content:space-around;align-items:end}
+.grid{position:absolute;left:0;right:0;border-top:1px dashed #32425b;color:#90a6c8;font:12px monospace}
+.grid:first-child{border-top:1px solid #68809f}.grid span{position:absolute;right:calc(100% + 11px);top:-8px}
+.bar{background:var(--bar);color:#c9d9ff;position:relative;width:5.6%;border-radius:6px 6px 0 0;transition:height var(--ms,160ms) ease,background .12s}
+.bar.pair{background:var(--gold);color:var(--gold)}
+.bar.sorted{background:var(--mint);color:var(--mint)}
+.num,.idx{position:absolute;left:50%;transform:translateX(-50%);font-size:clamp(14px,1.6vw,21px)}
+.num{bottom:calc(100% + 1px);font-weight:600}.idx{top:calc(100% + 7px);font-size:13px;color:#92a8cb}
+.bar.pair .idx{color:var(--gold);text-decoration:underline;text-underline-offset:3px}
+.runline{border-top:1px solid #32425b;margin-top:5px;min-height:57px;gap:8px}
+.legend{gap:18px;color:#c2ceea;font-size:13px}.legend span:before{background:var(--c);border-radius:2px;margin-right:6px}
+#action{font-size:16px;font-weight:550}#action.good{color:var(--mint)}
+.controls,.row,.details{padding:16px 26px;gap:15px}.row,.details{border-top:1px solid #e8ecf2}
+.controls{padding-top:18px;padding-bottom:18px}
+select{padding:8px 12px 8px 10px}
+.row input{font-size:16px;flex:1;background:#f7f9fc;min-width:5em;letter-spacing:1px}
+.row input:read-only{border-color:transparent;color:var(--dim)}
+.details{color:var(--dim);padding-top:12px;padding-bottom:12px;justify-content:start;background:#f8faff;font-size:13px}
+code{color:#284a82;overflow-wrap:anywhere}.details .label{margin:0;color:#516389;white-space:nowrap}
+#hint{margin:13px 4px;color:var(--dim);font-size:14px}#hint.error{color:#b32329}
+@media(max-width:820px){
+main{padding:12px}.intro,.row,header,.controls,.runline{flex-wrap:wrap;gap:10px}
+.scope,.row,.controls,.details{padding-left:16px;padding-right:16px}.measure{gap:12px}
+.measure b{font-size:22px}.measure>div{gap:6px}.measure>div+div{padding-left:12px}
+.row input{flex-basis:100%;order:3;font-size:14px;letter-spacing:0}.runline{padding:10px 0}
+button,select{padding:8px 11px}.details{flex-wrap:wrap}.chart{margin-left:24px}
+.legend{gap:12px}.group{gap:7px}h2{font-size:20px}
+}
+</style>
+<main>
+<header>
+ <div class="brand">
+ <svg class="logo" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+ <rect x="5" y="5" width="22" height="22" rx="4"/><path d="M10 2v3m6-3v3m6-3v3M10 27v3m6-3v3m6-3v3M2 10h3m-3 6h3m-3 6h3m22-12h3m-3 6h3m-3 6h3M11 20v-5m5 5v-9m5 9v-3" stroke-width="2.3"/></svg>
+ <div><h1>RV32I 排序实验台</h1><p class="small">五级流水线 SoC &nbsp; / &nbsp; 100 MHz &nbsp; / &nbsp; 32 KiB RAM</p></div>
+ </div>
+ <div class="group"><span class="signal" id="source">RTL 仿真回放</span><button id="connect">连接 Basys 3</button></div>
+</header>
+<div class="board">
+ <div class="scope">
+  <div class="intro">
+   <div><span class="label">BUBBLE SORT</span><h2>冒泡排序</h2></div>
+   <div class="measure"><div>比较<b id="comp">0</b></div><div>交换<b id="swaps">0</b></div><div>已就位<b id="fixed">0/12</b></div></div>
+  </div>
+  <div class="chart" id="plot" aria-label="数组各元素的值"></div>
+  <div class="runline"><span id="action"></span><div class="legend"><span style="--c:var(--bar)">待排序</span><span style="--c:var(--gold)">本次比较</span><span style="--c:var(--mint)">已就位</span></div></div>
+ </div>
+ <div class="controls">
+  <div class="group">
+   <button id="play" class="primary">▶　运行</button>
+   <button id="next">单步</button>
+   <button id="reset">重置</button>
+  </div>
+  <div class="group"><label class="small" for="speed">每步间隔</label><select id="speed"><option value="600">600 ms</option><option value="250" selected>250 ms</option><option value="100">100 ms</option><option value="40">40 ms</option></select></div>
+ </div>
+ <div class="row">
+  <label for="preset">输入数组</label>
+  <select id="preset"><option>乱序</option><option>正序</option><option>逆序</option><option>含重复值</option></select>
+  <input id="values" class="mono" readonly aria-label="输入 12 个 1 到 99 的整数">
+  <button id="apply" disabled>载入数据</button>
+ </div>
+ <div class="details"><span class="label" id="rx">RTL UART</span><code id="raw"></code></div>
+</div>
+<p id="hint" role="status"></p>
+</main>
+<script>
+'use strict';
+// These are literal lines decoded from the SoC TX pin in Verilator.
+const traces = [["STEP 0 0 0 0 12 82 24 67 38 91 16 53 75 30 62 45 12", "STEP 1 1 0 1 12 24 82 67 38 91 16 53 75 30 62 45 12", "STEP 2 2 1 1 12 24 67 82 38 91 16 53 75 30 62 45 12", "STEP 3 3 2 1 12 24 67 38 82 91 16 53 75 30 62 45 12", "STEP 4 3 3 0 12 24 67 38 82 91 16 53 75 30 62 45 12", "STEP 5 4 4 1 12 24 67 38 82 16 91 53 75 30 62 45 12", "STEP 6 5 5 1 12 24 67 38 82 16 53 91 75 30 62 45 12", "STEP 7 6 6 1 12 24 67 38 82 16 53 75 91 30 62 45 12", "STEP 8 7 7 1 12 24 67 38 82 16 53 75 30 91 62 45 12", "STEP 9 8 8 1 12 24 67 38 82 16 53 75 30 62 91 45 12", "STEP 10 9 9 1 12 24 67 38 82 16 53 75 30 62 45 91 12", "STEP 11 10 10 1 11 24 67 38 82 16 53 75 30 62 45 12 91", "STEP 12 10 0 0 11 24 67 38 82 16 53 75 30 62 45 12 91", "STEP 13 11 1 1 11 24 38 67 82 16 53 75 30 62 45 12 91", "STEP 14 11 2 0 11 24 38 67 82 16 53 75 30 62 45 12 91", "STEP 15 12 3 1 11 24 38 67 16 82 53 75 30 62 45 12 91", "STEP 16 13 4 1 11 24 38 67 16 53 82 75 30 62 45 12 91", "STEP 17 14 5 1 11 24 38 67 16 53 75 82 30 62 45 12 91", "STEP 18 15 6 1 11 24 38 67 16 53 75 30 82 62 45 12 91", "STEP 19 16 7 1 11 24 38 67 16 53 75 30 62 82 45 12 91", "STEP 20 17 8 1 11 24 38 67 16 53 75 30 62 45 82 12 91", "STEP 21 18 9 1 10 24 38 67 16 53 75 30 62 45 12 82 91", "STEP 22 18 0 0 10 24 38 67 16 53 75 30 62 45 12 82 91", "STEP 23 18 1 0 10 24 38 67 16 53 75 30 62 45 12 82 91", "STEP 24 19 2 1 10 24 38 16 67 53 75 30 62 45 12 82 91", "STEP 25 20 3 1 10 24 38 16 53 67 75 30 62 45 12 82 91", "STEP 26 20 4 0 10 24 38 16 53 67 75 30 62 45 12 82 91", "STEP 27 21 5 1 10 24 38 16 53 67 30 75 62 45 12 82 91", "STEP 28 22 6 1 10 24 38 16 53 67 30 62 75 45 12 82 91", "STEP 29 23 7 1 10 24 38 16 53 67 30 62 45 75 12 82 91", "STEP 30 24 8 1 9 24 38 16 53 67 30 62 45 12 75 82 91", "STEP 31 24 0 0 9 24 38 16 53 67 30 62 45 12 75 82 91", "STEP 32 25 1 1 9 24 16 38 53 67 30 62 45 12 75 82 91", "STEP 33 25 2 0 9 24 16 38 53 67 30 62 45 12 75 82 91", "STEP 34 25 3 0 9 24 16 38 53 67 30 62 45 12 75 82 91", "STEP 35 26 4 1 9 24 16 38 53 30 67 62 45 12 75 82 91", "STEP 36 27 5 1 9 24 16 38 53 30 62 67 45 12 75 82 91", "STEP 37 28 6 1 9 24 16 38 53 30 62 45 67 12 75 82 91", "STEP 38 29 7 1 8 24 16 38 53 30 62 45 12 67 75 82 91", "STEP 39 30 0 1 8 16 24 38 53 30 62 45 12 67 75 82 91", "STEP 40 30 1 0 8 16 24 38 53 30 62 45 12 67 75 82 91", "STEP 41 30 2 0 8 16 24 38 53 30 62 45 12 67 75 82 91", "STEP 42 31 3 1 8 16 24 38 30 53 62 45 12 67 75 82 91", "STEP 43 31 4 0 8 16 24 38 30 53 62 45 12 67 75 82 91", "STEP 44 32 5 1 8 16 24 38 30 53 45 62 12 67 75 82 91", "STEP 45 33 6 1 7 16 24 38 30 53 45 12 62 67 75 82 91", "STEP 46 33 0 0 7 16 24 38 30 53 45 12 62 67 75 82 91", "STEP 47 33 1 0 7 16 24 38 30 53 45 12 62 67 75 82 91", "STEP 48 34 2 1 7 16 24 30 38 53 45 12 62 67 75 82 91", "STEP 49 34 3 0 7 16 24 30 38 53 45 12 62 67 75 82 91", "STEP 50 35 4 1 7 16 24 30 38 45 53 12 62 67 75 82 91", "STEP 51 36 5 1 6 16 24 30 38 45 12 53 62 67 75 82 91", "STEP 52 36 0 0 6 16 24 30 38 45 12 53 62 67 75 82 91", "STEP 53 36 1 0 6 16 24 30 38 45 12 53 62 67 75 82 91", "STEP 54 36 2 0 6 16 24 30 38 45 12 53 62 67 75 82 91", "STEP 55 36 3 0 6 16 24 30 38 45 12 53 62 67 75 82 91", "STEP 56 37 4 1 5 16 24 30 38 12 45 53 62 67 75 82 91", "STEP 57 37 0 0 5 16 24 30 38 12 45 53 62 67 75 82 91", "STEP 58 37 1 0 5 16 24 30 38 12 45 53 62 67 75 82 91", "STEP 59 37 2 0 5 16 24 30 38 12 45 53 62 67 75 82 91", "STEP 60 38 3 1 4 16 24 30 12 38 45 53 62 67 75 82 91", "STEP 61 38 0 0 4 16 24 30 12 38 45 53 62 67 75 82 91", "STEP 62 38 1 0 4 16 24 30 12 38 45 53 62 67 75 82 91", "STEP 63 39 2 1 3 16 24 12 30 38 45 53 62 67 75 82 91", "STEP 64 39 0 0 3 16 24 12 30 38 45 53 62 67 75 82 91", "STEP 65 40 1 1 2 16 12 24 30 38 45 53 62 67 75 82 91", "PASS 66 41 0 1 0 12 16 24 30 38 45 53 62 67 75 82 91"], ["STEP 0 0 0 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 1 0 0 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 2 0 1 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 3 0 2 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 4 0 3 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 5 0 4 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 6 0 5 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 7 0 6 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 8 0 7 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 9 0 8 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "STEP 10 0 9 0 12 12 16 24 30 38 45 53 62 67 75 82 91", "PASS 11 0 10 0 0 12 16 24 30 38 45 53 62 67 75 82 91"], ["STEP 0 0 0 0 12 91 82 75 67 62 53 45 38 30 24 16 12", "STEP 1 1 0 1 12 82 91 75 67 62 53 45 38 30 24 16 12", "STEP 2 2 1 1 12 82 75 91 67 62 53 45 38 30 24 16 12", "STEP 3 3 2 1 12 82 75 67 91 62 53 45 38 30 24 16 12", "STEP 4 4 3 1 12 82 75 67 62 91 53 45 38 30 24 16 12", "STEP 5 5 4 1 12 82 75 67 62 53 91 45 38 30 24 16 12", "STEP 6 6 5 1 12 82 75 67 62 53 45 91 38 30 24 16 12", "STEP 7 7 6 1 12 82 75 67 62 53 45 38 91 30 24 16 12", "STEP 8 8 7 1 12 82 75 67 62 53 45 38 30 91 24 16 12", "STEP 9 9 8 1 12 82 75 67 62 53 45 38 30 24 91 16 12", "STEP 10 10 9 1 12 82 75 67 62 53 45 38 30 24 16 91 12", "STEP 11 11 10 1 11 82 75 67 62 53 45 38 30 24 16 12 91", "STEP 12 12 0 1 11 75 82 67 62 53 45 38 30 24 16 12 91", "STEP 13 13 1 1 11 75 67 82 62 53 45 38 30 24 16 12 91", "STEP 14 14 2 1 11 75 67 62 82 53 45 38 30 24 16 12 91", "STEP 15 15 3 1 11 75 67 62 53 82 45 38 30 24 16 12 91", "STEP 16 16 4 1 11 75 67 62 53 45 82 38 30 24 16 12 91", "STEP 17 17 5 1 11 75 67 62 53 45 38 82 30 24 16 12 91", "STEP 18 18 6 1 11 75 67 62 53 45 38 30 82 24 16 12 91", "STEP 19 19 7 1 11 75 67 62 53 45 38 30 24 82 16 12 91", "STEP 20 20 8 1 11 75 67 62 53 45 38 30 24 16 82 12 91", "STEP 21 21 9 1 10 75 67 62 53 45 38 30 24 16 12 82 91", "STEP 22 22 0 1 10 67 75 62 53 45 38 30 24 16 12 82 91", "STEP 23 23 1 1 10 67 62 75 53 45 38 30 24 16 12 82 91", "STEP 24 24 2 1 10 67 62 53 75 45 38 30 24 16 12 82 91", "STEP 25 25 3 1 10 67 62 53 45 75 38 30 24 16 12 82 91", "STEP 26 26 4 1 10 67 62 53 45 38 75 30 24 16 12 82 91", "STEP 27 27 5 1 10 67 62 53 45 38 30 75 24 16 12 82 91", "STEP 28 28 6 1 10 67 62 53 45 38 30 24 75 16 12 82 91", "STEP 29 29 7 1 10 67 62 53 45 38 30 24 16 75 12 82 91", "STEP 30 30 8 1 9 67 62 53 45 38 30 24 16 12 75 82 91", "STEP 31 31 0 1 9 62 67 53 45 38 30 24 16 12 75 82 91", "STEP 32 32 1 1 9 62 53 67 45 38 30 24 16 12 75 82 91", "STEP 33 33 2 1 9 62 53 45 67 38 30 24 16 12 75 82 91", "STEP 34 34 3 1 9 62 53 45 38 67 30 24 16 12 75 82 91", "STEP 35 35 4 1 9 62 53 45 38 30 67 24 16 12 75 82 91", "STEP 36 36 5 1 9 62 53 45 38 30 24 67 16 12 75 82 91", "STEP 37 37 6 1 9 62 53 45 38 30 24 16 67 12 75 82 91", "STEP 38 38 7 1 8 62 53 45 38 30 24 16 12 67 75 82 91", "STEP 39 39 0 1 8 53 62 45 38 30 24 16 12 67 75 82 91", "STEP 40 40 1 1 8 53 45 62 38 30 24 16 12 67 75 82 91", "STEP 41 41 2 1 8 53 45 38 62 30 24 16 12 67 75 82 91", "STEP 42 42 3 1 8 53 45 38 30 62 24 16 12 67 75 82 91", "STEP 43 43 4 1 8 53 45 38 30 24 62 16 12 67 75 82 91", "STEP 44 44 5 1 8 53 45 38 30 24 16 62 12 67 75 82 91", "STEP 45 45 6 1 7 53 45 38 30 24 16 12 62 67 75 82 91", "STEP 46 46 0 1 7 45 53 38 30 24 16 12 62 67 75 82 91", "STEP 47 47 1 1 7 45 38 53 30 24 16 12 62 67 75 82 91", "STEP 48 48 2 1 7 45 38 30 53 24 16 12 62 67 75 82 91", "STEP 49 49 3 1 7 45 38 30 24 53 16 12 62 67 75 82 91", "STEP 50 50 4 1 7 45 38 30 24 16 53 12 62 67 75 82 91", "STEP 51 51 5 1 6 45 38 30 24 16 12 53 62 67 75 82 91", "STEP 52 52 0 1 6 38 45 30 24 16 12 53 62 67 75 82 91", "STEP 53 53 1 1 6 38 30 45 24 16 12 53 62 67 75 82 91", "STEP 54 54 2 1 6 38 30 24 45 16 12 53 62 67 75 82 91", "STEP 55 55 3 1 6 38 30 24 16 45 12 53 62 67 75 82 91", "STEP 56 56 4 1 5 38 30 24 16 12 45 53 62 67 75 82 91", "STEP 57 57 0 1 5 30 38 24 16 12 45 53 62 67 75 82 91", "STEP 58 58 1 1 5 30 24 38 16 12 45 53 62 67 75 82 91", "STEP 59 59 2 1 5 30 24 16 38 12 45 53 62 67 75 82 91", "STEP 60 60 3 1 4 30 24 16 12 38 45 53 62 67 75 82 91", "STEP 61 61 0 1 4 24 30 16 12 38 45 53 62 67 75 82 91", "STEP 62 62 1 1 4 24 16 30 12 38 45 53 62 67 75 82 91", "STEP 63 63 2 1 3 24 16 12 30 38 45 53 62 67 75 82 91", "STEP 64 64 0 1 3 16 24 12 30 38 45 53 62 67 75 82 91", "STEP 65 65 1 1 2 16 12 24 30 38 45 53 62 67 75 82 91", "PASS 66 66 0 1 0 12 16 24 30 38 45 53 62 67 75 82 91"], ["STEP 0 0 0 0 12 9 1 1 1 9 9 1 9 1 99 44 3", "STEP 1 1 0 1 12 1 9 1 1 9 9 1 9 1 99 44 3", "STEP 2 2 1 1 12 1 1 9 1 9 9 1 9 1 99 44 3", "STEP 3 3 2 1 12 1 1 1 9 9 9 1 9 1 99 44 3", "STEP 4 3 3 0 12 1 1 1 9 9 9 1 9 1 99 44 3", "STEP 5 3 4 0 12 1 1 1 9 9 9 1 9 1 99 44 3", "STEP 6 4 5 1 12 1 1 1 9 9 1 9 9 1 99 44 3", "STEP 7 4 6 0 12 1 1 1 9 9 1 9 9 1 99 44 3", "STEP 8 5 7 1 12 1 1 1 9 9 1 9 1 9 99 44 3", "STEP 9 5 8 0 12 1 1 1 9 9 1 9 1 9 99 44 3", "STEP 10 6 9 1 12 1 1 1 9 9 1 9 1 9 44 99 3", "STEP 11 7 10 1 11 1 1 1 9 9 1 9 1 9 44 3 99", "STEP 12 7 0 0 11 1 1 1 9 9 1 9 1 9 44 3 99", "STEP 13 7 1 0 11 1 1 1 9 9 1 9 1 9 44 3 99", "STEP 14 7 2 0 11 1 1 1 9 9 1 9 1 9 44 3 99", "STEP 15 7 3 0 11 1 1 1 9 9 1 9 1 9 44 3 99", "STEP 16 8 4 1 11 1 1 1 9 1 9 9 1 9 44 3 99", "STEP 17 8 5 0 11 1 1 1 9 1 9 9 1 9 44 3 99", "STEP 18 9 6 1 11 1 1 1 9 1 9 1 9 9 44 3 99", "STEP 19 9 7 0 11 1 1 1 9 1 9 1 9 9 44 3 99", "STEP 20 9 8 0 11 1 1 1 9 1 9 1 9 9 44 3 99", "STEP 21 10 9 1 10 1 1 1 9 1 9 1 9 9 3 44 99", "STEP 22 10 0 0 10 1 1 1 9 1 9 1 9 9 3 44 99", "STEP 23 10 1 0 10 1 1 1 9 1 9 1 9 9 3 44 99", "STEP 24 10 2 0 10 1 1 1 9 1 9 1 9 9 3 44 99", "STEP 25 11 3 1 10 1 1 1 1 9 9 1 9 9 3 44 99", "STEP 26 11 4 0 10 1 1 1 1 9 9 1 9 9 3 44 99", "STEP 27 12 5 1 10 1 1 1 1 9 1 9 9 9 3 44 99", "STEP 28 12 6 0 10 1 1 1 1 9 1 9 9 9 3 44 99", "STEP 29 12 7 0 10 1 1 1 1 9 1 9 9 9 3 44 99", "STEP 30 13 8 1 9 1 1 1 1 9 1 9 9 3 9 44 99", "STEP 31 13 0 0 9 1 1 1 1 9 1 9 9 3 9 44 99", "STEP 32 13 1 0 9 1 1 1 1 9 1 9 9 3 9 44 99", "STEP 33 13 2 0 9 1 1 1 1 9 1 9 9 3 9 44 99", "STEP 34 13 3 0 9 1 1 1 1 9 1 9 9 3 9 44 99", "STEP 35 14 4 1 9 1 1 1 1 1 9 9 9 3 9 44 99", "STEP 36 14 5 0 9 1 1 1 1 1 9 9 9 3 9 44 99", "STEP 37 14 6 0 9 1 1 1 1 1 9 9 9 3 9 44 99", "STEP 38 15 7 1 8 1 1 1 1 1 9 9 3 9 9 44 99", "STEP 39 15 0 0 8 1 1 1 1 1 9 9 3 9 9 44 99", "STEP 40 15 1 0 8 1 1 1 1 1 9 9 3 9 9 44 99", "STEP 41 15 2 0 8 1 1 1 1 1 9 9 3 9 9 44 99", "STEP 42 15 3 0 8 1 1 1 1 1 9 9 3 9 9 44 99", "STEP 43 15 4 0 8 1 1 1 1 1 9 9 3 9 9 44 99", "STEP 44 15 5 0 8 1 1 1 1 1 9 9 3 9 9 44 99", "STEP 45 16 6 1 7 1 1 1 1 1 9 3 9 9 9 44 99", "STEP 46 16 0 0 7 1 1 1 1 1 9 3 9 9 9 44 99", "STEP 47 16 1 0 7 1 1 1 1 1 9 3 9 9 9 44 99", "STEP 48 16 2 0 7 1 1 1 1 1 9 3 9 9 9 44 99", "STEP 49 16 3 0 7 1 1 1 1 1 9 3 9 9 9 44 99", "STEP 50 16 4 0 7 1 1 1 1 1 9 3 9 9 9 44 99", "STEP 51 17 5 1 6 1 1 1 1 1 3 9 9 9 9 44 99", "STEP 52 17 0 0 6 1 1 1 1 1 3 9 9 9 9 44 99", "STEP 53 17 1 0 6 1 1 1 1 1 3 9 9 9 9 44 99", "STEP 54 17 2 0 6 1 1 1 1 1 3 9 9 9 9 44 99", "STEP 55 17 3 0 6 1 1 1 1 1 3 9 9 9 9 44 99", "PASS 56 17 4 0 0 1 1 1 1 1 3 9 9 9 9 44 99"]];
+const $ = id => document.getElementById(id);
+const offlineText='当前回放 RTL 串口仿真记录。连接开发板后可输入自己的 12 个数，由板上 CPU 运算。';
+let frame, initial, trace=0, playing=false, timer, busy=false, port, reader, writer, pending, online=false, closing=false;
+function hint(s,bad=false){$('hint').textContent=s;$('hint').className=bad?'error':''}
+function parse(line){
+ const [tag,...rest]=line.split(' '), nums=rest.map(Number);
+ const [cmp,swaps,left,ex,active,...a]=nums;
+ if(!['STEP','PASS','FAIL'].includes(tag)||nums.length!==17||nums.some(v=>!Number.isInteger(v)||v<0)||cmp>66||swaps>cmp||left>10||ex>1||active>12||a.some(x=>x<1||x>99)||(tag==='STEP')!==(active>0))throw Error('串口数据异常，请检查固件并重新连接。');
+ return {tag,cmp,swaps,left,ex,active,a,line};
+}
+for(let k=0;k<=100;k+=25)$('plot').insertAdjacentHTML('beforeend','<div class="grid" style="bottom:'+k+'%"><span>'+k+'</span></div>');
+const bars=Array.from({length:12},(_,i)=>{
+ const e=document.createElement('div');e.innerHTML='<span class="num"></span><span class="idx">'+i+'</span>';
+ $('plot').append(e);return e;
+});
+function controls(){
+ $('play').textContent=playing?'Ⅱ　暂停':frame.active?'▶　运行':'▶　重播';
+ $('source').textContent=online?'实板在线 · 115200':port?'正在握手':'RTL 仿真回放';
+ $('source').classList.toggle('on',online);
+ $('connect').textContent=online?'断开连接':'连接 Basys 3';
+ $('connect').disabled=busy||closing;
+ $('next').disabled=busy||playing||!frame.active;
+ $('reset').disabled=$('preset').disabled=busy;
+ $('play').disabled=busy&&!playing;
+ $('values').readOnly=!online||busy||playing;
+ $('apply').disabled=!online||busy||playing;
+}
+function render(f){
+ const prev=frame;
+ frame=f;
+ $('comp').textContent=f.cmp;$('swaps').textContent=f.swaps;$('fixed').textContent=(12-f.active)+'/12';
+ $('rx').textContent=online?'UART RX':'RTL UART';$('raw').textContent=f.line;
+ $('plot').style.setProperty('--ms',Math.min(200,Number($('speed').value)*0.73)+'ms');
+ bars.forEach((b,i)=>{
+   b.className='bar'+(i>=f.active?' sorted':f.cmp&&(i===f.left||i===f.left+1)?' pair':'');
+   b.style.height=f.a[i]+'%';b.firstChild.textContent=f.a[i];
+ });
+ let msg='数组已载入，等待第 1 次比较';
+ if(f.cmp){
+   const x=prev.a[f.left],y=prev.a[f.left+1];
+   msg=f.ex?x+' > '+y+'　交换位置':x+' ≤ '+y+'　保持顺序';
+ }
+ if(!f.active)msg=f.tag==='PASS'?'✓ 排序完成，顺序与元素校验通过':'校验失败，请复位后重试';
+ $('action').textContent=msg;$('action').className=f.tag==='PASS'?'good':'';
+ controls();
+}
+function stop(){playing=false;clearTimeout(timer);controls()}
+function receive(line){
+ if(!line)return;
+ if(pending){pending(line);return}
+ if(online&&line==='RV32I SORT 1')disconnect('检测到开发板复位，请重新连接。');
+}
+async function readLoop(r){
+ let buf='';const decoder=new TextDecoder();
+ try{
+   while(true){
+     const {value,done}=await r.read();if(done)break;
+     buf+=decoder.decode(value,{stream:true});
+     const lines=buf.split('\n');buf=lines.pop();
+     for(const s of lines)receive(s.trim());
+     if(buf.length>512)break;
+   }
+ }catch(e){}finally{
+   r.releaseLock();if(reader===r)reader=null;
+   if(!closing&&port)disconnect('串口连接已断开。');
+ }
+}
+function ask(cmd){
+ return new Promise((resolve,reject)=>{
+   const done=(s,err)=>{clearTimeout(limit);pending=null;err?reject(err):resolve(s)};
+   const limit=setTimeout(()=>done(null,Error('未收到板端应答。请检查串口、复位键和排序固件。')),1800);
+   pending=done;
+   writer.write(new TextEncoder().encode(cmd+'\n')).catch(e=>done(null,e));
+ });
+}
+async function disconnect(reason){
+ if(closing)return;
+ closing=true;stop();busy=true;online=false;controls();
+ if(pending)pending(null,Error('连接已关闭'));
+ try{await reader?.cancel()}catch(e){}
+ try{writer?.releaseLock();await port?.close()}catch(e){}
+ port=reader=writer=null;closing=busy=false;
+ setExample();hint(reason||offlineText,!!reason);
+}
+async function connect(){
+ if(online)return disconnect();
+ if(!navigator.serial)return hint('请用桌面版 Edge 或 Chrome 打开。若浏览器限制本地串口，请使用 localhost。',true);
+ stop();busy=true;controls();
+ try{
+   port=await navigator.serial.requestPort();controls();
+   await port.open({baudRate:115200});
+   reader=port.readable.getReader();writer=port.writable.getWriter();readLoop(reader);
+   const id=await ask('?');
+   if(id!=='RV32I SORT 1')throw Error('未识别到排序固件，请检查是否仍在运行回显程序。');
+   online=true;
+   await loadData(initial);
+   hint('实板模式。可改写下方 12 个整数，点「载入数据」后运行。每次单步都等待 CPU 串口返回。');
+ }catch(e){await disconnect(e.name==='NotFoundError'?'':'连接失败，请关闭串口助手。'+e.message)}
+ finally{busy=false;controls()}
+}
+async function loadData(values){
+ const f=parse(online?await ask('L '+values.join(' ')):traces[trace][0]);
+ if(f.cmp!==0||f.a.join()!=values.join())throw Error('板端未确认输入数组。');
+ initial=values.slice();$('values').value=initial.join(' ');render(f);
+}
+async function guarded(fn){
+ if(busy)return;
+ busy=true;controls();
+ try{await fn()}catch(e){await disconnect(e.message)}
+ finally{busy=false;controls()}
+}
+function setExample(){
+ stop();trace=$('preset').selectedIndex;
+ return guarded(()=>loadData(parse(traces[trace][0]).a));
+}
+async function tick(){
+ await guarded(async()=>{
+   const f=parse(online?await ask('N'):traces[trace][frame.cmp+1]);
+   if(f.cmp!==frame.cmp+1)throw Error('运算步数不连续，请重新连接。');
+   render(f);
+   if(!f.active)stop();
+ });
+ if(playing)timer=setTimeout(tick,Number($('speed').value));
+}
+$('play').onclick=async()=>{
+ if(playing)return stop();
+ if(!frame.active)await guarded(()=>loadData(initial));
+ if(busy)return;
+ playing=true;controls();tick();
+};
+$('next').onclick=tick;
+$('reset').onclick=()=>{stop();guarded(()=>loadData(initial))};
+$('apply').onclick=()=>{
+ const a=$('values').value.trim().split(/[\s,，]+/);
+ if(a.length!==12||!a.every(x=>/^\d{1,2}$/.test(x)&&Number(x)>0))return hint('请输入 12 个 1 至 99 的整数，用空格或逗号隔开。',true);
+ hint('每次单步都由板上 CPU 计算并返回结果。');guarded(()=>loadData(a.map(Number)));
+};
+$('values').onkeydown=e=>{if(e.key==='Enter')$('apply').click()};
+$('preset').onchange=setExample;$('connect').onclick=connect;
+frame=parse(traces[0][0]);setExample();hint(offlineText);
+</script>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RV32I Studio · C 实验台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/link.js"></script>
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <svg class="logo" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+    <rect x="8" y="8" width="24" height="24" rx="4"/><path d="M14 4v4m6-4v4m6-4v4M14 32v4m6-4v4m6-4v4M4 14h4m-4 6h4m-4 6h4m24-12h4m-4 6h4m-4 6h4M14 16l4 4-4 4m7 0h5"/>
+  </svg>
+  <h1>RV32I <span>Studio</span></h1><small>Basys 3 &nbsp; / &nbsp; 五级流水线 CPU</small>
+  <div class="space"></div>
+  <strong id="target">未连接</strong>
+  <button id="connect" disabled>连接开发板</button>
+</header>
+<main>
+  <div class="tools">
+    <select id="example" aria-label="载入示例">
+      <option value="">载入示例</option><option value="add">交互加法</option><option value="sort">冒泡排序</option>
+      <option value="table">九九乘法表</option><option value="hello">Hello 与返回值</option>
+    </select>
+    <input type="file" id="file" accept=".c,.txt" hidden>
+    <button id="open">打开文件</button><button id="save" title="Ctrl + S">保存源码</button>
+    <div class="space"></div>
+    <select id="library" aria-label="C 运行库" title="选择 C 运行库">
+      <option value="mini">Mini · 整数 I/O</option><option value="nano">Newlib Nano</option>
+    </select>
+    <button id="build" disabled>仅编译</button>
+    <button class="blue" id="run" disabled title="Ctrl + Enter"><svg viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z"/></svg>编译并运行</button>
+  </div>
+  <div class="panes">
+    <section class="editor">
+      <div class="tabs"><button id="srcTab" class="active"><b>C</b> main.c</button><button id="asmTab" disabled>反汇编</button><div class="space"></div><span id="draft"></span></div>
+      <div id="code">
+        <pre id="lines" aria-hidden="true"></pre>
+        <div class="stack">
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" aria-label="C 源码" maxlength="65536"></textarea>
+        </div>
+      </div>
+      <pre id="asm" hidden></pre>
+      <div class="foot"><span id="cursor"></span><div class="space"></div><span>C11 &nbsp; · &nbsp; UTF-8 &nbsp; · &nbsp; RV32I / ILP32</span></div>
+    </section>
+    <div class="right">
+      <section class="console">
+        <div class="bar"><b>›_</b> 交互终端 <div class="space"></div><button id="reset">复位模拟器</button><button id="clear">清空</button></div>
+        <div id="log" role="log" tabindex="0"></div>
+        <form id="send"><span>›</span><input id="input" aria-label="终端输入" autocomplete="off" placeholder="程序运行后，在这里输入数据" disabled><button id="submit" disabled>发送 ↵</button></form>
+      </section>
+      <section class="stats">
+        <div class="bar">构建与运行<div class="space"></div><button id="export" disabled>导出 BIN ↓</button></div>
+        <div class="info">
+          <div class="row"><span id="status" aria-live="polite">初始化…</span><span id="size">—</span></div>
+          <progress id="progress" value="0" max="24576"></progress>
+          <div class="row"><span>应用区占用</span><span id="usage">— / 24 KiB</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <footer><span id="compiler"></span><div class="space"></div><span>Ctrl + Enter &nbsp; 编译并运行</span></footer>
+</main>
+</body>
+</html>

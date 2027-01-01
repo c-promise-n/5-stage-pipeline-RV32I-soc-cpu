@@ -1,175 +1,69 @@
-# sw —— 流水线版本的裸机软件（newlib + 桩函数）
+# Basys 3 上的 RV32I 裸机程序
 
-这套东西让流水线 CPU 能跑 C 程序：启动代码、链接脚本、newlib 的系统调用桩、
-串口驱动，以及一个上板冒烟程序。**不含任何 RTL**，与当前 RTL 的接口边界见第 5 节。
+[下载 Windows x64 单文件版（约 48 MiB）](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio.exe) · [下载打包源码 ZIP](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio-Windows-source.zip)
 
----
+**本分支默认加载 [UART Bootloader](boot/boot.hex)。** 批处理综合从 `work/bitstream` 使用 `../../sw/boot/boot.hex`，Vivado 图形工程从 `synth_1` 使用 `../../../../sw/boot/boot.hex`。 验收电脑上双击 `sw\boot\windows\RV32I-Studio.exe` 即可启动。首次配置开发板请看 [RV32I Studio 上板和交互式 C 编程指南](boot/README.md)。需要重新打包时请看 [Windows 构建说明](boot/windows/README.md)。独立的[排序演示](demo/README.md)和下文的回显程序都需要切换初始化镜像并重新生成 bitstream。
 
-## 1. 与 RTL 的契约
+默认软件构建目标 [apps/board.c](apps/board.c) 在每次复位后检查 `.data` 初值、`.bss` 清零和两个 RAM 字的读写，然后一直回显串口收到的字节。原有的 [newlib 示例](apps/hello.c) 可单独构建。以下命令均在仓库根目录执行。
 
-| 项 | 值 | 由谁保证 |
-|---|---|---|
-| 复位 PC | `0x0000_0000` | RTL（`pc_fetch` 的复位值）与 `link.ld` 的 `.text` 起始地址 |
-| RAM | `0x0000_0000`，32 KB，统一地址空间 | `board.h` / `link.ld` / `bus.v` 三处一致 |
-| MMIO | `0x8000_0000`；当前 `bus.v` 只译码 UART（`0x8000_0000/4`）和 EXIT（`0x8000_2010`） | `bus.v` |
-| UART TX | `0x8000_0000` | **必须用 8 位 store（SB，wstrb=0001）**写低 8 位；32 位 SW 会被硬件拒绝；读 bit0 = tx_busy；`uart_top` 默认 115200 |
-| UART RX | `0x8000_0004` | **当前 RTL 未实现 RX**（读回仍是 tx_busy），软件暂不使用 |
-| 退出/停机 | `0x8000_2010` | 写任意值（含 0）都会置 `exit_valid`，并把写入值锁存到 `exit_code`，testbench 监视 |
+## 1. 生成 RAM 镜像
 
-地址常量集中在 [`board.h`](board.h)，改地址只改这一个文件（再同步 `bus.v` 和
-`link.ld` 的容量）。
+需要 GNU Make、Python 3、支持 `rv32i/ilp32` 的裸机 GCC 和 binutils。默认程序无需 newlib。
 
-**统一地址空间**是这套软件的前提：newlib 的 printf 一项就有 12~18KB 代码，
-如果指令和数据分开（哈佛），`.rodata` 会落在数据存储器里，4KB 的 DMEM 装不下。
-所以流水线版本需要一块 32KB 的统一 RAM（= 8192 个 32 位字），取指和访存各用一个口。
-
----
-
-## 2. 构建
-
-工具链必须带 newlib：
-
-```bash
-# 注意：Ubuntu 的 gcc-riscv64-unknown-elf 不带 newlib（实测 -lc 直接失败），别用。
-# 用 xpack 的 riscv-none-elf-gcc（自带 newlib），下载后把 bin 加进 PATH：
-#   https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases
-riscv-none-elf-gcc -march=rv32i -mabi=ilp32 -print-file-name=libc.a   # 必须返回绝对路径
-riscv-none-elf-gcc -print-multi-lib | grep rv32i
-
-make CROSS=riscv-none-elf-
+```sh
+make -C sw check
 ```
 
-```bash
-make            # build/main.elf / main.bin / main.hex / main.coe
-make check      # 容量预算检查（默认上限 24 KB）
-make size       # 各段大小
-make dis        # 反汇编（源码混排）
-make FLOAT=1    # 打开 %f（链接 -u _printf_float，会多 6~10KB）
+`sw/Makefile` 自动查找常用交叉编译器。也可显式指定前缀，例如 `make -C sw check CROSS=riscv64-elf-` 或 `make -C sw check CROSS=riscv-none-elf-`。从根目录用 `make sw` 时，根 Makefile 默认传入 `riscv64-unknown-elf-`。
+
+成功后使用 **`sw/build/main.hex`**。每行是一个小端组装的 32 位字，第 0 行对应复位 PC 0，末尾补零至 8192 字。构建还会生成 ELF、链接映射、未补满的 BIN 和 COE。当前 `unified_ram` 用 `$readmemh`，无需导入 COE。
+
+## 2. 切换到回显程序并上板
+
+1. 新建工程时，在仓库根目录启动 Vivado 并在 Tcl Console 运行 `source scripts/create_project.tcl`。该脚本会删除并重建 `work/riscv_soc`，已有工程可以直接打开。
+2. 要使用回显程序，将 `rtl/soc/soc_top.v` 中 `RAM_INIT_FILE` 的综合路径改为 `../../../../sw/build/main.hex`，该路径以图形工程的 `work/riscv_soc/riscv_soc.runs/synth_1` 为起点。若使用队友的 `scripts/build.tcl`，则改为 `../../sw/build/main.hex`。自建工程若目录层级不同，按实际综合工作目录覆盖此参数。
+3. 运行综合、实现和 Generate Bitstream。检查综合日志中没有 RAM 文件打开失败的消息，并检查 100 MHz 时序。**每次更换固件都要重新运行综合和实现，再生成并下载 bitstream**。若 Vivado 没有检测到外部 HEX 变化，先对综合运行执行 Reset Run。
+4. 通过 Hardware Manager 下载到 Basys 3。打开 USB 串口，设为 **115200、8N1、无流控、关闭本地回显**，按下再松开中央复位键（U18）。
+
+正常输出如下。
+
+```text
+RV32I RAM OK
+Echo ready
 ```
 
-产物：
+输入 `abc` 应收到 `abc`。再次按复位键应重复输出启动信息。若看到 `RAM FAIL`，检查镜像和启动段布局。回显按字节原样发送，终端不会自动补换行。RX FIFO 深度为 16，TX 帧之间存在空隙，连续满速发送大块数据可能丢字节。
 
-| 文件 | 用途 |
-|---|---|
-| `build/main.hex` | `$readmemh` 格式，一行一个 32 位字，第 0 个字 = 地址 0 |
-| `build/main.coe` | Vivado Block Memory Generator 的初始化文件 |
-| `build/main.elf` | 反汇编 / 调试 / 在 ISS 上跑 |
-| `build/main.map` | 段与符号地址 |
+## 3. 本地验证
 
-RTL 侧接法（推断 BRAM 或 BMG 都行）：
-
-```systemverilog
-reg [31:0] mem [0:8191];              // 32 KB
-initial $readmemh("sw/build/main.hex", mem);
+```sh
+make -C sw sim     # 需要 Icarus Verilog，重新构建默认回显程序
+make test          # 仓库原有 RTL 回归
 ```
 
-`bin2hex.py` 会打印需要的深度；镜像通常 1000~6000 个字，8192 字足够。
+[串口测试](tests/tb_board.sv) 以 100 MHz 运行完整 SoC。它从与综合目录同深的工作目录启动，通过 `RAM_INIT_FILE` 显式加载回显镜像，不依赖综合默认值。测试检查启动信息、8N1 帧、连续字节回显（含 0x00、0xff）、UART 选通、空 FIFO 误读和第二次复位。普通 RTL 仿真默认保留空白 RAM，供已有测试自行写程序。Vivado 的宏行为见 [AMD UG901](https://docs.amd.com/r/2025.1-English/ug901-vivado-synthesis/Macro-Example-Two)。
 
----
+## 4. 其他应用
 
-## 3. 文件职责
-
-| 文件 | 干什么 | 出错时的典型现象 |
-|---|---|---|
-| `link.ld` | 决定 `.text/.data/.bss/堆/栈` 的地址 | 一上电就跑飞、全局变量乱 |
-| `crt0.S` | 建栈 → 设 gp → 清 `.bss` → 调 `main` → 写退出码 | `main` 进去就死、`.bss` 非 0 |
-| `syscalls.c` | newlib 的 8 个系统调用桩（`_write`/`_sbrk`/…） | printf 无输出、malloc 失败 |
-| `uart.c/.h` | 轮询式串口（只 TX；等 busy 后用 **8 位 SB** 写 TXD） | 只打出每行第一个字符 / 完全无输出 |
-| `apps/hello.c` | 冒烟程序：`.data/.bss`、软乘除、递归、malloc、printf | —— |
-| `board.h` | 地址映射（唯一事实来源） | 三处地址不一致 |
-
----
-
-## 4. 为什么用 newlib + 桩
-
-- printf 的边界语义（宽度、精度、flags、负数、舍入）有成百上千个组合，
-  不值得自己维护；
-- `%f`、`malloc`、`snprintf` 这些自己写成本更高；
-- 省下的时间放在 CPU 和流水线上。
-
-代价是代码体积：**newlib-nano 的 printf 约 12~18KB**，加软乘除、malloc 约 20KB。
-32KB RAM 里给它 24KB 预算，剩 8KB 给栈（4KB）和堆。
-
-`make check` 会在超过 24KB 时报错——放在 CI 里，超了当场失败，
-而不是等上板才发现栈和堆叠在一起。
-
----
-
-## 5. 当前 RTL 与软件的接口现状
-
-已由当前 RTL 支持（`soc_top` / `bus.v` / `uart_reg.v` / `exit_reg.v`）：
-
-1. **32KB 统一 RAM**：`rtl/core/unified_ram.v`，A 口取指、B 口访存；
-   `link.ld` 的 32KB 和 `board.h` 的地址与之一致，`sw/build/main.hex` 用作 `INIT_FILE`。
-2. **`0x8000_2010` 退出寄存器**：`exit_reg.v` 在任意有效字节写时置 `exit_valid`，
-   `exit_code` 锁存写入值；软件 `crt0.S` / `_exit` 都用 32 位 `SW` 写。
-3. **UART TX**：`0x8000_0000` 的写必须让 `uart_wstrb == 4'b0001`：
-   `sw/uart.c` 已改用 `volatile uint8_t` 的 8 位 store（`SB`），不能用 32 位 `SW`；
-   读 `0x8000_0000` 的 bit0 为 `tx_busy`。`uart_top` 默认 115200，
-   PC 串口工具要设为 115200 8N1（`board.h` 的 `UART_BAUD`）。
-
-当前 RTL 尚未实现、软件不能自行补上的部分：
-
-- **UART RX**：`rtl/soc` 只有 `uart_tx`，`uart_reg` 对 `0x8000_0004` 仍返回 `tx_busy`；
-  因此 `uart_try_getc()` 目前恒返回 `-1`。若要做 shell/RX，需要 RTL 增加
-  `uart_rx`，并在 `uart_reg` 中把 `0x8000_0004` 的读数据做成
-  `{16'b0, rx_data[7:0], 8'b0, rx_valid}`（bit0=有数据、bit15:8=字节，和旧软件注释一致）。
-- **timer**：`board.h` 中的 `0x8000_1000` 区间目前 `bus.v` 未译码；性能统计/timer 轮询
-  需要 RTL 增加 timer 和 MMIO 译码。
-- **GPIO**：`0x8000_2000/4/8`（SW/SEG7/LED）目前 `bus.v` 未译码，只有 `0x8000_2010` 的 exit；
-  需要硬件补齐后才能使用。
-
----
-
-## 6. 故障排查
-
-| 现象 | 先查这里 |
-|---|---|
-| 一上电 PC 就跑到别处 | `pc_fetch` 的复位值是否为 0；`_start` 是否在镜像第 0 字 |
-| `main` 一进去就挂 | `sp` 是否 = `0x0000_8000`；RAM 是否真有 32KB |
-| 全局变量初值全 0 | `.data` 是否随镜像加载（LMA≠VMA 时会这样） |
-| 未初始化全局变量非 0 | `crt0` 的清零循环或 `__bss_start/__bss_end` |
-| printf 完全没输出 | `_isatty` 返回 1？`_write` 返回 n？UART 地址对不对？ |
-| 只打出每行第一个字符 / 完全无输出 | UART 写是否用了 `SB`（wstrb=0001）；`uart_top` 波特率（115200）与串口工具是否一致；busy 位/反压 |
-| `malloc` 返回 NULL | `_sbrk` 的 `__heap_end - __heap_start` 够不够 |
-| 链接报 `undefined reference to memcpy` | 用了 `-nostdlib`？本工程只该用 `-nostartfiles` |
-| 链接报 `cannot find -lc` | 工具链没有 newlib 或没有 rv32i multilib |
-| printf 打 `%f` 是空白 | 需要 `make FLOAT=1`（`-u _printf_float`） |
-
----
-
-## 7. 想加 `__attribute__((constructor))` 或 C++ 静态构造
-
-需要 `__libc_init_array`，而它依赖 `_init` 和 `__init_array_start/end`。
-本工程用 `-nostartfiles` + 自定义链接脚本，这些符号默认不存在，所以 `crt0.S`
-里**没有**调用它。要启用的话三处一起改：
-
-1. `link.ld` 里加：
-
-   ```ld
-   .init_array : { __init_array_start = .; KEEP(*(.init_array*)) __init_array_end = .; } > RAM
-   ```
-
-2. `syscalls.c` 里加空实现：`void _init(void) {}`、`void _fini(void) {}`
-3. `crt0.S` 在 `call main` 之前加 `call __libc_init_array`
-
-没有这些需求就别加——多一个符号就多一处链接失败的可能。
-
----
-
-## 8. 如果 RTL 是哈佛结构
-
-统一地址空间是最省事的前提。如果流水线版本仍是"指令存储器 + 4KB 数据存储器"，
-软件要改两处，而且要接受 `.rodata` 挤占数据空间：
-
-```ld
-MEMORY {
-  IMEM (rx)  : ORIGIN = 0x00000000, LENGTH = 32K
-  DMEM (rwx) : ORIGIN = 0x00000000, LENGTH = 4K     /* 地址重叠，按段分别导出 */
-}
+```sh
+make -C sw check CROSS=riscv-none-elf- APP=apps/hello.c
+make -C sw check APP=apps/board.c       # 恢复默认镜像
 ```
 
-并把 `.text` 放 `IMEM`、`.rodata/.data/.bss` 放 `DMEM`，最后用
-`objcopy -j .text` / `-j .rodata -j .data` 分别导出两个 hex。
-代价是 newlib 的 `.rodata`（格式串、ctype 表）可能 1~3KB，4KB 的 DMEM 会很紧张。
-**推荐还是改成统一 32KB。**
+`hello.c` 需要带 newlib-nano 的工具链，例如 CI 使用的 xPack 15.2.0-1。它测试软乘除、排序、递归、malloc 和 printf，正常结束时输出校验和 `0xf9eb7bb7`，等待发送完成后写入 EXIT。该应用结束后不回显。用这版 xPack 开启 `FLOAT=1` 会使浮点 printf 超出 32 KiB，请保留默认值 0。
+
+自定义程序用 `APP=apps/文件名.c` 指定。不需要 libc 的程序加 `NEWLIB=0`。查看反汇编和段大小可将 `check` 换成 `dis` 或 `size`，并保留相同的应用和工具链参数。普通应用共用 `build/main.hex`。排序演示使用独立目录 `build/sort/`，执行 `make -C sw sort` 可更新 `demo/sort.hex`。
+
+## 5. 启动和外设约定
+
+复位只重启 CPU 和外设，BRAM 内的写入仍然保留。[link.ld](link.ld) 在运行时 `.data` 后存放一份初值。[crt0.S](crt0.S) 建立 16 字节对齐的栈、设置 gp、复制初值并清空 `.bss`，再调用 `main`。栈顶为 `0x8000`，预留 4 KiB 栈。`check` 按堆起始地址检查 24 KiB 静态预算，包含初值副本和对齐空间。
+
+| 地址 | 操作 | 作用 |
+| --- | --- | --- |
+| `0x00000000–0x00007fff` | 读写 | 32 KiB 统一 RAM |
+| `0x80000000` | SB | TXDATA，发送前等待 STATUS bit 0 清零 |
+| `0x80000004` | LBU | RXDATA，读一次弹出一个字节 |
+| `0x80000008` | LBU | STATUS，bit 0 发送忙，bit 1 接收空，bit 2 接收满 |
+| `0x80002010` | SW | EXIT，锁存 32 位退出码，供仿真和数码管观察 |
+
+三个 UART 寄存器都要求 `strb=0001`。[uart_try_getc](uart.c) 在 FIFO 空时返回 -1，`uart_getc` 阻塞等待。newlib 的 `_read` 等到首字节后只读取当前可用数据，`_write` 原样输出。

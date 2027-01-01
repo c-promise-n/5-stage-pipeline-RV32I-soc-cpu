@@ -1,18 +1,4 @@
-/*=============================================================================
- * syscalls.c —— newlib 需要的系统调用桩（"libc stubs"）
- *
- * newlib 内部不知道 UART 在哪、堆在哪、程序怎么结束，它把这些留成固定名字
- * 的空函数。libnosys（--specs=nosys.specs）提供的是"全部返回失败"的版本，
- * 这里给出真正可用的实现，强符号会覆盖 libnosys 的弱实现。
- *
- * 只有五个是"必须真写"的：
- *   _write    printf 的出口
- *   _sbrk     malloc 的来源（newlib 的 stdout 缓冲也可能用到）
- *   _isatty   决定 stdio 的缓冲策略：返回 1 = 行缓冲
- *   _fstat    让 isatty 认得出这是字符设备（S_IFCHR）
- *   _exit     不能返回
- * 其余（_read/_close/_lseek/_kill/_getpid）用默认语义即可。
- *===========================================================================*/
+/* newlib 的堆、串口 I/O 和退出接口。 */
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
@@ -68,13 +54,23 @@ ssize_t _write(int fd, const void *buf, size_t n)
     return (ssize_t)n;              /* 必须返回实际写出的字节数 */
 }
 
-/* ---- 输入：暂时不支持，返回 EOF ---- */
+/* 等待首字节，随后只取 FIFO 中已有的数据，避免等待填满 stdio 缓冲。 */
 ssize_t _read(int fd, void *buf, size_t n)
 {
+    uint8_t *p = buf;
     (void)fd;
-    (void)buf;
-    (void)n;
-    return 0;
+    if (n == 0)
+        return 0;
+
+    p[0] = (uint8_t)uart_getc();
+    size_t count = 1;
+    while (count < n) {
+        int c = uart_try_getc();
+        if (c < 0)
+            break;
+        p[count++] = (uint8_t)c;
+    }
+    return (ssize_t)count;
 }
 
 int _fstat(int fd, struct stat *st)
@@ -106,10 +102,15 @@ off_t _lseek(int fd, off_t offset, int whence)
 
 __attribute__((noreturn)) void _exit(int status)
 {
-    /* 写 MMIO_EXIT 通知 testbench / 板子；然后停住，绝不返回 */
+#ifdef UART_BOOT_APP
+    extern void boot_return(int) __attribute__((noreturn));
+    boot_return(status);
+#else
+    uart_flush();
     *(volatile uint32_t *)(uintptr_t)MMIO_EXIT = (uint32_t)status;
     for (;;)
         ;
+#endif
 }
 
 int _kill(int pid, int sig)

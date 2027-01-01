@@ -1,0 +1,13 @@
+RV32I Studio for Windows x64
+https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/feat/uart-boot-ide/sw/boot
+
+This executable includes a subset of xPack GNU RISC-V Embedded GCC 15.2.0-1.
+The RV32I C compiler, binutils, Newlib and support libraries are unmodified.
+Their individual license and copyright files are under gcc/distro-info/licenses.
+Upstream distribution, source and build instructions:
+https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/tag/v15.2.0-1
+https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/tree/v15.2.0-1
+https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack
+
+Go standard library license: Go-LICENSE.txt
+https://go.dev/src/

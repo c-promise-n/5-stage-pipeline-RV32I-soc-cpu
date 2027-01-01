@@ -1,0 +1,3 @@
+tools/*
+!tools/.gitkeep
+!windows/RV32I-Studio.exe
