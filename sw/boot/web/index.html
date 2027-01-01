@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
 <script defer src="/link.js"></script>
+<script defer src="/explorer.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
@@ -23,7 +24,7 @@
   <div class="tools">
     <select id="example" aria-label="载入示例">
       <option value="">载入示例</option><option value="add">交互加法</option><option value="sort">冒泡排序</option>
-      <option value="mandelbrot">曼德勃罗可视化</option>
+      <option value="display">数码管退出码</option><option value="mandelbrot">曼德勃罗可视化</option>
       <option value="table">九九乘法表</option><option value="hello">Hello 与返回值</option>
     </select>
     <input type="file" id="file" accept=".c,.txt" hidden>
@@ -66,14 +67,33 @@
             </select>
           </label>
         </div>
-        <div class="visual-stage">
-          <canvas id="mandel-canvas" width="960" height="600" aria-label="CPU 计算的曼德勃罗图像"></canvas>
-          <div id="visual-empty"><span id="visual-empty-title">等待运行</span><small id="visual-empty-note">在终端输入渲染参数后开始计算</small></div>
+        <div class="view-tools">
+          <label for="mandel-preset">预设景点</label>
+          <select id="mandel-preset">
+            <option value="full">全景</option>
+            <option value="north">北部花苞</option>
+            <option value="coast">海马谷</option>
+            <option value="west">西部小岛</option>
+            <option value="manual">终端手输</option>
+            <option value="custom" disabled>自定义视口</option>
+          </select>
+          <div class="space"></div>
+          <div class="zoom-tools">
+            <button id="zoom-out" aria-label="缩小" title="缩小">−</button>
+            <output id="zoom-scale">1.00×</output>
+            <button id="zoom-in" aria-label="放大" title="放大">+</button>
+          </div>
+          <button id="zoom-reset">复位视口</button>
         </div>
+        <div class="visual-stage">
+          <canvas id="mandel-canvas" width="256" height="160" aria-label="CPU 计算的曼德勃罗图像"></canvas>
+          <div id="visual-empty"><span id="visual-empty-title">等待运行</span><small id="visual-empty-note">选择景点后点击「编译并运行」</small></div>
+        </div>
+        <div class="view-caption"><span id="view-hint">滚轮缩放 · 点击居中</span><code id="view-params"></code></div>
         <div class="visual-metrics">
-          <div><span>状态</span><strong id="visual-status">选择模式后运行</strong></div>
-          <div><span>计算步数</span><strong id="visual-work">—</strong></div>
-          <div><span>耗时</span><strong id="visual-time">—</strong></div>
+          <div><span>状态</span><strong id="visual-status" aria-live="polite">选择模式后运行</strong></div>
+          <div><span>迭代总数</span><strong id="visual-work">—</strong></div>
+          <div><span>确认参数后耗时</span><strong id="visual-time">—</strong></div>
         </div>
       </section>
       <section class="stats">

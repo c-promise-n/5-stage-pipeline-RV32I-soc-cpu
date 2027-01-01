@@ -77,7 +77,7 @@ def main():
         for src in HERE.glob('*.go'):
             shutil.copy(src,folder)
         write_zip(folder,opts.archive)
-        for name in ('index.html','app.js','style.css','link.js','vm.js'):
+        for name in ('index.html','app.js','style.css','link.js','explorer.js','vm.js'):
             (folder / 'web').mkdir(exist_ok=True)
             shutil.copy(BOOT / 'web' / name,folder / 'web')
         cfg = dict(boot='\n'.join((BOOT/'boot.hex').read_text().splitlines()[:1024]),

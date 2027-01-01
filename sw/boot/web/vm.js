@@ -1,12 +1,12 @@
 // RV32I functional preview. UART reads suspend the worker until the next packet.
 // No cycle or FIFO timing model. Both targets execute the same loader and application.
 'use strict';
-function makeCPU(boot, onExitCode = () => {}){
+function makeCPU(boot, onExitCode = () => {}, emit){
  const m=new DataView(new ArrayBuffer(32768)),r=new Int32Array(32);
  boot.trim().split(/\s+/).forEach((h,i)=>m.setUint32(i*4,parseInt(h,16),true));
  let pc=0;
  return function run(input,stepLimit=12000000){
-  let pos=0,output='',idle=0;
+  let pos=0,output='',idle=0,sent=0;
   for(let steps=0;steps<stepLimit;steps++){
    const w=m.getUint32(pc,true), op=w&127,d=w>>>7&31,f=w>>>12&7;
    const a=r[w>>>15&31],b=r[w>>>20&31],imm=w>>20,hi=w>>>25;
@@ -48,7 +48,16 @@ function makeCPU(boot, onExitCode = () => {}){
     break;
    case 0x23:
     addr=(a+((w>>25<<5)|(w>>>7&31)))>>>0;
-    if(addr===0x80000000){if(output.length>=131072)throw Error('单次输出超过 128 KiB');output+=String.fromCharCode(b&255);idle=0}
+    if(addr===0x80000000){
+     if(++sent>131072)throw Error('单次输出超过 128 KiB');
+     output+=String.fromCharCode(b&255);idle=0;
+     // Forward the config echo before computing pixels, then stream rows.
+     // Keep the output limit cumulative across all chunks of this input.
+     if(emit && stepLimit>12000000 && (b&255)===10 && (sent<256 || output.length>=512)){
+      emit(output);
+      output='';
+     }
+    }
     else if(addr===0x80002010 && f===2)onExitCode(b>>>0); // exit_reg does not halt the CPU
     else if(f===0)m.setUint8(addr,b);
     else if(f===1)m.setUint16(addr,b,true);
@@ -64,11 +73,13 @@ function makeCPU(boot, onExitCode = () => {}){
 }
 
 let cpu;
+function sendChunk(raw) {
+ if(raw) postMessage({out:Uint8Array.from(raw, c => c.charCodeAt(0))});
+}
 onmessage = ({data}) => {
  try {
-  if (data.boot) cpu = makeCPU(data.boot);
-  const raw = cpu(data.bytes || new Uint8Array(),data.stepLimit);
-  postMessage({out:Uint8Array.from(raw, c => c.charCodeAt(0))});
+  if (data.boot) cpu = makeCPU(data.boot, undefined, sendChunk);
+  sendChunk(cpu(data.bytes || new Uint8Array(),data.stepLimit));
  } catch (error) {
   postMessage({error:error.message});
  }

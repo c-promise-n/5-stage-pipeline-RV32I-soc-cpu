@@ -45,7 +45,7 @@ func (s *studio) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/config":
 			send(w, 200, map[string]any{"boot": s.boot, "version": s.version, "examples": s.examples})
-		case "/", "/style.css", "/app.js", "/link.js", "/vm.js":
+		case "/", "/style.css", "/app.js", "/link.js", "/explorer.js", "/vm.js":
 			path := r.URL.Path
 			if path == "/" {
 				path = "/index.html"

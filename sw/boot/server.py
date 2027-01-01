@@ -8,7 +8,7 @@ from build import ROOT, compile_image, tool_prefix, run
 
 compiler = Lock()
 
-ASSETS = {'/link.js': ('link.js','text/javascript'), '/': ('index.html','text/html'), '/app.js': ('app.js','text/javascript'),
+ASSETS = {'/explorer.js': ('explorer.js','text/javascript'), '/link.js': ('link.js','text/javascript'), '/': ('index.html','text/html'), '/app.js': ('app.js','text/javascript'),
           '/style.css': ('style.css','text/css'), '/vm.js': ('vm.js','text/javascript')}
 
 

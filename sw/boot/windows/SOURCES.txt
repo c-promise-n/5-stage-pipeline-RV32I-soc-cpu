@@ -1,5 +1,5 @@
 RV32I Studio for Windows x64
-https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/feat/uart-boot-ide/sw/boot
+https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/feat/Fixed_Mandelbrot_Set_Explorer/sw/boot
 
 This executable includes a subset of xPack GNU RISC-V Embedded GCC 15.2.0-1.
 The RV32I C compiler, binutils, Newlib and support libraries are unmodified.

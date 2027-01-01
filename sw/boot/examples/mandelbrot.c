@@ -136,14 +136,14 @@ int main(void)
                 return 1;
             }
         }
-        printf("@STRESS,%u,%u,%x\r\n", STRESS_PASSES,
+        printf("@STRESS,%u,%u,%08x\r\n", STRESS_PASSES,
                first_total * STRESS_PASSES, (unsigned)first_checksum);
         puts("PASS: stress calculation verified");
         return 0;
     }
 
     unsigned total = compute_frame(&config, 1);
-    printf("@DONE,%u,%x\r\n", total, (unsigned)frame_checksum);
-    puts("PASS: Mandelbrot calculation verified");
+    printf("@DONE,%u,%08x\r\n", total, (unsigned)frame_checksum);
+    puts("Mandelbrot frame sent");
     return 0;
 }

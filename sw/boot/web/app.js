@@ -35,13 +35,13 @@ function controls() {
     $('reset').disabled = busy || !config;
     $('build').disabled = busy || running || !config;
     $('run').disabled = $('build').disabled || !online;
-    $('input').disabled = $('submit').disabled = !running || writing;
+    $('input').disabled = $('submit').disabled = !running || writing || (runExample === 'mandelbrot' && !awaitingInput);
     $('input').placeholder = runExample === 'mandelbrot' && running ?
-        '默认: -2048 0 12288 64 16384 · 或输入 Q12 参数' :
+        awaitingInput ? '例如 -2048 0 12288 64 16384' : '程序运行中…' :
         (running ? '输入数据，按 Enter 发送' : '程序运行后，在这里输入数据');
     $('asmTab').disabled = $('export').disabled = !image;
     $('example').disabled = $('open').disabled = $('library').disabled = busy || running || !config;
-    $('mandel-mode').disabled = busy || running;
+    viewControls();
     $('console-title').textContent = mandelbrot ? '渲染命令行' : '交互终端';
     $('send').hidden = false;
     $('visualizer').hidden = !mandelbrot;
@@ -70,6 +70,7 @@ source.onscroll = scrollCode;
 document.addEventListener('selectionchange',position);
 
 function edit() {
+    resetVisualization();
     const code = source.value;
     const tokens = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[ \t]*\w+|\b(?:void|char|short|int|long|unsigned|signed|const|volatile|static|return|if|else|while|for|do|switch|case|default|break|continue|struct|enum|typedef|sizeof|float|double)\b|\b(?:0x[\da-fA-F]+|\d+)\b|\b\w+(?=\s*\()/g;
     const parts = document.createDocumentFragment();
@@ -105,7 +106,7 @@ function edit() {
 source.oninput = edit;
 $('library').onchange = edit;
 source.onkeydown = event => {
-    if (event.key === 'Tab' && !busy) {
+    if (event.key === 'Tab' && !source.readOnly) {
         event.preventDefault();
         source.setRangeText('    ',source.selectionStart,source.selectionEnd,'end');
         edit();
@@ -148,6 +149,7 @@ function visualStatus(text,good=false) {
 }
 
 function visualMessage(title,note) {
+    $('visual-empty').hidden = false;
     $('visual-empty-title').textContent = title;
     $('visual-empty-note').textContent = note;
 }
@@ -156,22 +158,80 @@ function q12(value) {
     return (value/4096).toFixed(3).replace(/\.?0+$/,'');
 }
 
-function resetVisualization() {
+let view = VIEWS.full, redrawTimer;
+let demoFailed = false, awaitingInput = false, sentView = false, canRedraw = false;
+const stressMode = () => $('mandel-mode').value === 'stress';
+const manualView = () => $('mandel-preset').value === 'manual';
+
+function viewControls() {
+    const locked = busy || !!link?.running;
+    const zoom = !locked && canRedraw && !stressMode();
+    $('mandel-mode').disabled = $('mandel-preset').disabled = locked;
+    $('zoom-in').disabled = !zoom || view[2] <= 1024;
+    $('zoom-out').disabled = !zoom || view[2] >= 16384;
+    $('zoom-reset').disabled = locked;
+    $('mandel-canvas').classList.toggle('interactive',zoom);
+    const manual = manualView() && !demoConfig;
+    $('zoom-scale').textContent = manual ? '—' : (12288/view[2]).toFixed(2)+'×';
+    $('view-params').textContent = manual ? '等待手动输入' : view.join(' ');
+    $('view-hint').textContent = stressMode() ? '两轮计算 · 无像素传输' :
+        zoom ? '滚轮缩放 · 点击居中' : '图像校验后可缩放';
+}
+
+function cancelRedraw() {
+    clearTimeout(redrawTimer);
+    redrawTimer = undefined;
+}
+
+function chooseView(name, params) {
+    cancelRedraw();
+    $('mandel-preset').value = name;
+    if (params) view = params;
+    if (!params || !canRedraw || stressMode()) return resetVisualization();
+    viewControls();
+    visualStatus('即将重新计算…');
+    // Coalesce wheel events before re-uploading the unchanged RV32I binary.
+    redrawTimer = setTimeout(() => {
+        redrawTimer = undefined;
+        if (!canRedraw || busy || !online || !image || !link || link.running) return;
+        transfer(link,'mandelbrot');
+    },300);
+}
+
+$('mandel-preset').onchange = e => chooseView(e.target.value,VIEWS[e.target.value]);
+$('mandel-mode').onchange = () => resetVisualization();
+$('zoom-reset').onclick = () => chooseView('full',VIEWS.full);
+function navigateView(factor,event) {
+    if (!canRedraw || busy || link?.running || stressMode()) return;
+    const point = event ? viewPoint(event.currentTarget.getBoundingClientRect(),event.clientX,event.clientY) : {x:0,y:0};
+    if (!point) return;
+    if (event) event.preventDefault();
+    const next = changeView(view,point,factor,event?.type === 'click');
+    if (next.some((n,i) => n !== view[i])) chooseView('custom',next);
+}
+$('zoom-in').onclick = () => navigateView(.5);
+$('zoom-out').onclick = () => navigateView(2);
+$('mandel-canvas').onclick = e => navigateView(1,e);
+$('mandel-canvas').addEventListener('wheel',e => {
+    if (e.ctrlKey || e.metaKey || !e.deltaY) return;
+    const delta = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 100 : 1);
+    navigateView(2 ** Math.max(-1,Math.min(1,delta/100)),e);
+},{passive:false});
+
+function resetVisualization(started=false) {
+    cancelRedraw();
     demoRx = '';
-    demoFrame = null;
-    demoResultReceived = false;
-    demoModeSent = false;
-    demoStarted = performance.now();
-    $('visual-work').textContent = '—';
-    $('visual-time').textContent = '—';
-    $('visual-empty').hidden = false;
+    demoFrame = demoConfig = null;
+    demoResultReceived = demoModeSent = demoFailed = awaitingInput = sentView = canRedraw = false;
+    $('visual-resolution').textContent = 'RV32I 定点计算 · 256 × 160';
+    $('visual-work').textContent = $('visual-time').textContent = '—';
+    $('visual-empty').hidden = true;
     const canvas = $('mandel-canvas');
     canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
-    visualMessage(
-        $('mandel-mode').value === 'stress' ? 'CPU 压力测试' : '等待图像数据',
-        $('mandel-mode').value === 'stress' ? '纯计算模式 · 不传输图像' : '在终端输入渲染参数后开始计算'
-    );
-    visualStatus($('mandel-mode').value === 'stress' ? '压力测试运行中' : '等待图像数据');
+    visualMessage(started ? '等待参数确认' : '准备就绪',
+        started ? (manualView() ? '请在终端输入五个整数' : '正在发送视口参数') : '选择景点后点击「编译并运行」');
+    visualStatus(started ? '等待参数确认' : '等待运行');
+    viewControls();
 }
 
 function drawMandelRow(row) {
@@ -195,14 +255,12 @@ function drawMandelRow(row) {
             image.data[offset+channel] = Math.round(a[channel]+(b[channel]-a[channel])*fraction);
         image.data[offset+3] = 255;
     }
-    demoFrame.sourceContext.putImageData(image,0,row);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(demoFrame.sourceCanvas,0,row,demoFrame.width,1,0,
-        row*ctx.canvas.height/demoFrame.height,ctx.canvas.width,ctx.canvas.height/demoFrame.height);
+    ctx.putImageData(image,0,row);
     $('visual-empty').hidden = true;
 }
 
 function failVisualization(message) {
+    demoFailed = true;
     visualStatus('数据校验失败');
     print('曼德勃罗可视化：'+message+'\n','err');
 }
@@ -217,33 +275,53 @@ function handleDemoLine(line) {
         }
         return true;
     }
+    if (line.startsWith('Viewport Q12:') && demoModeSent && !sentView) {
+        sentView = true;
+        if (manualView()) {
+            awaitingInput = true;
+            controls();
+            $('input').focus();
+            return false;
+        }
+        const params = view.join(' ')+'\n';
+        print('Q12  '+params,'echo');
+        const target = link;
+        target.write(encode(params)).catch(e => drop(target,e));
+        return true;
+    }
     let match = line.match(/^@CFG,(-?\d+),(-?\d+),(\d+),(\d+),(\d+)$/);
     if (match) {
-        demoConfig = {
-            centerX:Number(match[1]), centerY:Number(match[2]),
-            viewWidth:Number(match[3]), maxIter:Number(match[4]),
-            bailoutSq:Number(match[5])
-        };
-        $('visual-resolution').textContent = 'RV32I 定点计算 · 256 × 160 · 中心 ('+
-            q12(Number(match[1]))+', '+q12(Number(match[2]))+') · 视口 '+q12(Number(match[3]))+
-            ' · '+match[4]+' 次迭代 · 逃逸 '+q12(Number(match[5]));
+        const params = match.slice(1).map(Number);
+        const [x,y,w,iterations,escape] = params;
+        if (!sentView || demoConfig || (!manualView() && params.some((n,i) => n !== view[i])) ||
+            Math.abs(x)>8192 || Math.abs(y)>8192 || w<1024 || w>16384 ||
+            iterations<8 || iterations>128 || escape<4096 || escape>16384) {
+            failVisualization('CPU 确认的视口参数不匹配。');
+            return true;
+        }
+        demoStarted = performance.now();
+        awaitingInput = false;
+        demoConfig = {maxIter:iterations};
+        view = params;
+        controls();
+        $('visual-resolution').textContent = '256 × 160 · 中心 ('+q12(x)+', '+q12(y)+') · '+iterations+' 次迭代';
+        if (stressMode()) {
+            visualMessage('CPU 压力测试','正在计算两帧 · 不传输像素');
+            visualStatus('计算中');
+        }
         return true;
     }
     match = line.match(/^@MNDL,2,(\d+),(\d+),(\d+)$/);
     if (match) {
         const width = Number(match[1]), height = Number(match[2]), maxIter = Number(match[3]);
-        if (width !== 256 || height !== 160 || maxIter < 8 || maxIter > 128) {
+        if (stressMode() || demoFrame || width !== 256 || height !== 160 || maxIter !== demoConfig?.maxIter) {
             failVisualization('图像尺寸或迭代参数不匹配。');
             return true;
         }
-        const sourceCanvas = document.createElement('canvas');
-        sourceCanvas.width = width;
-        sourceCanvas.height = height;
         demoFrame = {
             width, height, maxIter,
             checksum:2166136261, total:0, rows:0,
-            pixels:new Uint8Array(width*height), sourceCanvas,
-            sourceContext:sourceCanvas.getContext('2d')
+            pixels:new Uint8Array(width*height)
         };
         $('visual-work').textContent = '接收像素…';
         visualStatus('正在绘制');
@@ -277,13 +355,14 @@ function handleDemoLine(line) {
     match = line.match(/^@DONE,(\d+),([0-9a-f]{8})$/);
     if (match && demoFrame) {
         demoResultReceived = true;
-        const valid = demoFrame.rows === demoFrame.height &&
+        const valid = !demoFailed && demoFrame.rows === demoFrame.height &&
             demoFrame.total === Number(match[1]) &&
             demoFrame.checksum === (parseInt(match[2],16)>>>0);
         if (valid) {
             $('visual-work').textContent = demoFrame.total.toLocaleString('zh-CN')+' 次迭代';
             $('visual-time').textContent = ((performance.now()-demoStarted)/1000).toFixed(2)+' s';
-            visualStatus('图像与校验通过',true);
+            visualStatus('图像校验通过',true);
+            print('图像校验通过 · FNV-1a '+match[2]+'\n','ok');
         } else {
             visualMessage('图像校验失败','请重新运行并检查程序输出');
             failVisualization('像素数量或校验和不匹配。');
@@ -294,13 +373,15 @@ function handleDemoLine(line) {
     if (match) {
         demoResultReceived = true;
         const passes = Number(match[1]), total = Number(match[2]);
-        const valid = passes === 2 && demoConfig &&
+        const valid = !demoFailed && stressMode() && passes === 2 && demoConfig &&
+            total >= 256*160*passes && total % passes === 0 &&
             total <= 256*160*demoConfig.maxIter*passes;
         if (valid) {
             $('visual-work').textContent = passes+' 轮 · '+total.toLocaleString('zh-CN')+' 次迭代';
             $('visual-time').textContent = ((performance.now()-demoStarted)/1000).toFixed(2)+' s';
             visualMessage('压力测试完成','重复计算 '+passes+' 帧 · 未传输像素');
-            visualStatus('压力测试计算通过',true);
+            visualStatus('两轮结果一致',true);
+            print('两轮计算一致 · FNV-1a '+match[3]+'\n','ok');
         } else {
             visualMessage('压力测试失败','请重新运行并检查程序输出');
             failVisualization('压力测试结果不匹配。');
@@ -340,6 +421,8 @@ async function drop(target,error) {
     if (target !== link) return;
     online = false;
     link = null;
+    runExample = '';
+    resetVisualization();
     if (error) {
         print(error.message+'\n'+(target.port ?
             '请确认烧录了 boot.hex，按下并松开 BTNC，再重新连接串口。' :
@@ -360,7 +443,7 @@ async function attach(port) {
             statusText('程序运行中');
             print('CRC32 校验通过 · 程序入口 0x1000\n','ok');
             if (runExample === 'mandelbrot') {
-                resetVisualization();
+                resetVisualization(true);
                 const mode = $('mandel-mode').value;
                 print('曼德勃罗 '+(mode === 'stress' ? '压力测试' : '图像渲染')+'已启动，等待程序就绪。\n','note');
             }
@@ -371,6 +454,8 @@ async function attach(port) {
         done(code) {
             routeOutput('',true);
             print('程序结束 · 返回值 '+code+' · Bootloader 已就绪\n','ok');
+            canRedraw = runExample === 'mandelbrot' && code === 0 && demoResultReceived &&
+                !demoFailed && !!demoFrame && !stressMode();
             if (runExample === 'mandelbrot' && code !== 0)
                 visualStatus('程序失败 · 退出码 '+code);
             else if (runExample === 'mandelbrot' && !demoResultReceived)
@@ -399,6 +484,7 @@ async function attach(port) {
     }
 }
 $('connect').onclick = async () => {
+    cancelRedraw();
     if (link?.port) return attach(null);
     if (!navigator.serial) return print('请用桌面版 Edge 或 Chrome 打开本机地址。\n','err');
     try {
@@ -413,7 +499,23 @@ $('reset').onclick = () => {
     alert('请按下并松开 Basys 3 中央复位键 BTNC，点击“断开串口”，然后重新连接开发板。断开串口不会停止板上的程序。');
 };
 
+async function transfer(target,programExample) {
+    busy = true;
+    runExample = programExample;
+    controls();
+    statusText('开始下载…');
+    try {
+        await target.upload(image,programExample === 'mandelbrot' ? MANDEL_STEPS : 12000000);
+    } catch(e) {
+        await drop(target,e);
+    } finally {
+        busy = false;
+        controls();
+    }
+}
+
 async function build(run) {
+    cancelRedraw();
     const target = link;
     const programExample = activeExample;
     busy = true;
@@ -434,17 +536,7 @@ async function build(run) {
         if (image.notes) print(image.notes,'note');
         print('编译成功 · '+image.size+' B · CRC32 '+hex(image.crc)+'\n','note');
         statusText('编译成功');
-        if (run && target === link && online) {
-            try {
-                runExample = programExample;
-                statusText('开始下载…');
-                const stepLimit = programExample === 'mandelbrot' ? 2000000000 : 12000000;
-                await target.upload(image,stepLimit);
-            } catch(e) {
-                runExample = '';
-                await drop(target,e);
-            }
-        }
+        if (run && target === link && online) await transfer(target,programExample);
     } catch(e) {
         statusText('编译失败');
         print(e.message+'\n','err');
@@ -457,7 +549,7 @@ $('run').onclick = () => build(true);
 $('build').onclick = () => build(false);
 $('send').onsubmit = async event => {
     event.preventDefault();
-    if (!link?.running || writing) return;
+    if ($('input').disabled) return;
     const target = link;
     const line = $('input').value+'\n';
     if (encode(line).length > 128) return print('每行最多 127 字节，请分行发送。\n','err');

@@ -1,10 +1,10 @@
 # RV32I Studio · Basys 3 交互式 C 编程指南
 
-[下载 Windows x64 单文件版（约 48 MiB）](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio.exe) · [下载打包源码 ZIP](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio-Windows-source.zip) · [查看打包源码和构建说明](windows/README.md)
+[下载 Windows x64 单文件版（约 48 MiB）](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/Fixed_Mandelbrot_Set_Explorer/sw/boot/windows/RV32I-Studio.exe) · [下载打包源码 ZIP](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/Fixed_Mandelbrot_Set_Explorer/sw/boot/windows/RV32I-Studio-Windows-source.zip) · [查看打包源码和构建说明](windows/README.md)
 
 在电脑上编写单文件 C 程序，点击 **编译并运行**。本机 GCC 生成 RV32I 机器码，上位机通过 USB 串口下载到开发板。板上 CPU 执行程序，`scanf` 从终端读取输入，`printf` 把结果发回终端。程序正常退出后，立即可以下载下一份程序。
 
-**首次上板和从旧版升级到数码管版时，都要用新的 `sw/boot/boot.hex` 重新生成并下载 bitstream。** 现有 Windows EXE 可以继续用。 同一次 FPGA 配置期间，修改 C 程序只需点一次「编译并运行」。用 JTAG 临时配置的板子断电后，重新下载已保存的 bitstream 即可。建议验收前把新旧两份 `.bit` 都另存到 Vivado 输出目录以外。
+**已有本版 Bootloader 的板子可以直接换用新版 EXE。** 首次上板或从固定程序升级时，请用 `sw/boot/boot.hex` 生成并下载 bitstream。同一次 FPGA 配置期间，修改 C 程序只需点一次「编译并运行」。用 JTAG 临时配置的板子断电后，重新下载已保存的 bitstream 即可。建议验收前把新旧两份 `.bit` 都另存到 Vivado 输出目录以外。
 
 ## 1. 选择要下载的文件
 
@@ -12,15 +12,15 @@
 |---|---|
 | 已有含本版 Bootloader 的 `boot.bit`，或只想在电脑上模拟 | 只需下载上方 EXE，直接看第 2 节。若板子断电后丢失配置，按第 3 节重新加载 `boot.bit`。 |
 | 板上还是回显或固定排序程序 | 准备 EXE 和 [boot.hex](boot.hex)，按第 3 节更新原 Vivado 工程。保留旧的 `.bit` 以便切回。 |
-| 首次建立 Vivado 工程 | 下载下面的软件分支。需要数码管时，请按第 3 节同时使用队友的显示硬件和约束。 |
+| 首次建立 Vivado 工程 | 下载下面的完整工程，已含数码管 RTL、板级约束与构建脚本。 |
 | 希望修改或重新打包上位机 | 下载上方源码 ZIP，解压后在包含 `sw` 的目录按 [Windows 构建说明](windows/README.md) 操作。源码包仅含软件部分。 |
 
 ### 获取完整工程
 
-[打开 feat/uart-boot-ide 分支](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/feat/uart-boot-ide)，点 **Code → Download ZIP**，解压到简短英文路径，例如 `D:\rv32`。下文假设该目录下直接包含 `rtl`、`scripts` 和 `sw`，请按实际路径调整。也可以在 PowerShell 中克隆到一个新目录。
+[打开 feat/Fixed_Mandelbrot_Set_Explorer 分支](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/feat/Fixed_Mandelbrot_Set_Explorer)，点 **Code → Download ZIP**，解压到简短英文路径，例如 `D:\rv32`。下文假设该目录下直接包含 `rtl`、`scripts` 和 `sw`，请按实际路径调整。也可以在 PowerShell 中克隆到一个新目录。
 
 ```powershell
-git clone --branch feat/uart-boot-ide --single-branch https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu.git D:\rv32
+git clone --branch feat/Fixed_Mandelbrot_Set_Explorer --single-branch https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu.git D:\rv32
 cd D:\rv32
 ```
 
@@ -32,12 +32,12 @@ cd D:\rv32
 
 1. 双击下载的 **`RV32I-Studio.exe`**。完整工程中的位置为 `sw\boot\windows\RV32I-Studio.exe`。首次启动会把约 122 MiB 的工具解压到 `%LOCALAPPDATA%\RV32I-Studio`，建议预留 250 MiB。
 2. **保留启动窗口**。如果界面没有自动打开，用 Edge 或 Chrome 打开窗口显示的本机地址。默认是 `http://127.0.0.1:8765/`，若端口被占用，EXE 会自动选择其他端口。
-3. **离线检查**。右上角黄色「本地模拟」表示程序运行在浏览器内。选择「载入示例 → 交互加法」，点击「编译并运行」，看到输入提示后在右下方发送 `17 25`。应输出 `17 + 25 = 42` 并返回 0。
+3. **离线检查**。右上角黄色「本地模拟」表示程序运行在浏览器内。选择「载入示例 → 交互加法」，点击「编译并运行」，看到输入提示后在左下方终端发送 `17 25`。应输出 `17 + 25 = 42` 并返回 0。
 4. **实板演示**。若开发板已加载新 bitstream，直接按第 3 节的「连接串口」操作。确认右上角变为绿色「实板在线」后，再点击「编译并运行」。结束时先断开串口，关闭界面，再关闭启动窗口。
 
 ### 可选的验收前自检
 
-此 EXE 未做 Windows 代码签名。建议提前在验收机上测试。在 EXE 所在文件夹打开 PowerShell，按下列命令核对文件并测试编译器。预期 SHA-256 见 [Windows 使用说明](windows/README.md)。自检将五个示例分别用两套运行库编译，应看到 10 个 `PASS`。自检无需接板，串口通信需另行验证。
+此 EXE 未做 Windows 代码签名。建议提前在验收机上测试。在 EXE 所在文件夹打开 PowerShell，按下列命令核对文件并测试编译器。预期 SHA-256 见 [Windows 使用说明](windows/README.md)。自检将六个示例分别用两套运行库编译，应看到 12 个 `PASS`。自检无需接板，串口通信需另行验证。
 
 ```powershell
 Get-FileHash .\RV32I-Studio.exe -Algorithm SHA256
@@ -48,15 +48,7 @@ Get-FileHash .\RV32I-Studio.exe -Algorithm SHA256
 
 ### 先确认工程版本
 
-软件分支提供 Bootloader、上位机及 `soc_top.v` 的初始化参数。数码管模块、顶层接线、约束和批处理脚本来自队友的 [feat/led_seg_dispaly 分支](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/feat/led_seg_dispaly)（验证版本 `70758bb`）。**单独使用软件分支时，按方式 B 调整路径即可通过串口验收。数码管显示还需要合入显示硬件。** 已包含 `rtl/soc/seg_led.v`、数码管顶层接线、对应 XDC 和 `scripts/build.tcl` 的集成工程可直接使用方式 A。
-
-若从第 1 节的全新软件分支克隆开始，可在本地新建集成分支。以下步骤不会推送或改动队友的远端分支。
-
-```powershell
-git switch -c local/studio-display
-git fetch origin feat/led_seg_dispaly
-git merge --no-edit FETCH_HEAD
-```
+本分支已集成 Bootloader、上位机、数码管 RTL、顶层接线、XDC 和 Vivado 脚本。新克隆的工程直接使用方式 A 即可，无需合并其他分支。
 
 若手动更新已有的数码管工程，请保留该工程的顶层端口、显示接线和约束。复制新版 `sw/boot/boot.hex`，仅将 `rtl/soc/soc_top.v` 的 `RAM_INIT_FILE` 调整为下面所选方式的相对路径。不要用无显示端口的旧顶层覆盖它。
 
@@ -93,7 +85,7 @@ vivado -mode batch -source scripts/program_board.tcl
 
 ### 检查退出码
 
-在实板在线时，点击「打开文件」载入 [display.c](examples/display.c)，或直接输入以下程序，点击「编译并运行」。
+在实板在线时，选择「载入示例 → 数码管退出码」加载 [display.c](examples/display.c)，或直接输入以下程序，点击「编译并运行」。
 
 ```c
 int main(void) {
@@ -122,22 +114,34 @@ int main(void) {
 
 ### 曼德勃罗可视化与压力测试
 
-在「载入示例」选择 **曼德勃罗可视化**，运行库选 **Mini · 整数 I/O**。渲染图提高到 **256 × 160（40,960 像素）**。为不占用宝贵的片上 RAM，C 程序逐行计算、校验并发送像素，只保留一行缓冲；整帧像素在浏览器端重组，板端行缓冲仅 256 字节。图像数据约 82 KiB，115200 baud 下传输需要数秒。当前构建的静态 RAM 用量为 Mini **4,160 字节**、Newlib Nano **16,864 字节**，都低于应用区 22 KiB 上限。
+**已经用 Studio 跑通交互加法的板子，只需换新版 EXE。** 这次改动保留了 CPU、Bootloader 和串口协议。验收前可以先在黄色「本地模拟」中熟悉操作。现场请确认右上角为绿色「实板在线」。
+
+1. 选择「载入示例 → 曼德勃罗可视化」，运行库选「Mini · 整数 I/O」，运行模式选「图像渲染」，预设景点选「全景」。点「编译并运行」，等图像从上至下画完。程序就绪后 Studio 自动发送模式，收到视口提示后再发送参数，无需手输。
+2. 看到「图像校验通过」和返回值 0 后，将光标移到明暗交界处。**向上滚动放大，向下滚动缩小，单击将该处移至中心**。也可以按 `+` 或 `−` 围绕中心放大或缩小两倍。「复位视口」恢复全景参数，不会复位开发板。
+3. 直接选择「北部花苞」「海马谷」或「西部小岛」。首帧通过后，切换景点或缩放都会复用已编译的 BIN 再次下载，交给当前 CPU 重新计算。连续操作停下约 0.3 秒后才发送，计算期间视口控件暂时锁定。切换目标、修改源码或更换运行库后，需重新点「编译并运行」。
+4. 选择「CPU 压力测试」，选好景点再点「编译并运行」。CPU 按相同参数连续计算两帧，比较总迭代次数与 FNV-1a 校验值，只回传结果。全景应显示「两轮结果一致」、`1,796,002` 次迭代、`c3a7ffc6` 和返回值 0。切回「图像渲染」后再运行即可恢复图像。
+
+| 预设景点 | 五个输入整数 | 单帧总迭代次数 |
+|---|---|---:|
+| 全景 | `-2048 0 12288 64 16384` | 898,001 |
+| 北部花苞 | `-512 3160 2048 40 16384` | 904,659 |
+| 海马谷 | `-3000 1280 1700 48 16384` | 1,201,344 |
+| 西部小岛 | `-5420 0 3072 48 16384` | 1,047,142 |
+
+**手动指定视口**时，先选「预设景点 → 终端手输」，再点「编译并运行」。等终端出现 `Viewport Q12` 后按下列顺序输入一行，按 Enter。无需输入模式号。可先试 `-2048 0 12288 16 16384`，单帧应有 334,167 次迭代，校验值为 `015c93fc`。
 
 ```text
 center_x center_y view_width max_iter bailout_sq
 ```
 
-前四个视口参数和逃逸半径平方均为 **Q12 定点整数**：实际数值 = 输入值 ÷ 4096。例如默认视口 `-2048 0 12288 64 16384` 表示中心 `(-0.5, 0)`、宽度 `3`、最大迭代 `64`、逃逸半径平方 `4`。可试用缩放参数 `-2253 205 2048 96 12288`，显示中心附近更精细的边界；本地模拟想快速检查，可先把最大迭代设为 `32`。合法范围：中心实部/虚部 `-8192..8192`、视口宽度 `1024..16384`、最大迭代 `8..128`、逃逸半径平方 `4096..16384`。Studio 会在收到程序就绪标记后再发送模式，避免程序跳转期间过早发送。退出码 2 表示模式或参数格式/范围无效；终端会显示具体原因。请只输入五个 Q12 整数，不要重复输入模式值。
+- 中心实部和虚部范围均为 `-8192..8192`，视口宽度为 `1024..16384`，逃逸半径平方为 `4096..16384`。这四个量采用 Q12，实际值等于输入整数除以 4096。相对全景的缩放范围为 0.75× 至 12×。
+- 第四项 `max_iter` 是普通整数，取值 `8..128`。全景中心为 `(-0.5, 0)`，宽度 3，最多迭代 64 次，逃逸半径平方为 4。输入越界时程序返回 2，重新运行即可。
 
-Studio 等待程序发出就绪标记后再发送运行模式；收到参数提示后，在左侧终端提交视口参数。程序会在计算前回显接受的参数，并在图像下方显示当前视口。
+**如何解释画面与耗时**
 
-- **图像渲染**：CPU 使用 Q12 定点整数计算 256 × 160 个像素，逐行回传迭代数据；Studio 校验像素总数和 FNV-1a 校验和，再绘制彩色图像。
-- **CPU 压力测试**：CPU 按输入的同一组参数连续计算两帧，不回传图像，只在完成后报告结果；Studio 显示迭代总数和运行耗时。耗时是从程序启动到收到结果的端到端时间，包含输入、启动及少量 UART 通信，不是 CPU 周期数或 CPI。
-
-成功时终端显示 `PASS`，Studio 显示退出码 0；有数码管时应显示 `0000`。图像计算或压力测试校验失败会显示 `FAIL` 并返回非零退出码。渲染模式下 UART 传输仍会影响显示的总耗时；压力测试不发送图像，更适合比较 CPU 计算负载。更高迭代参数会增加运行时间；本地模拟的曼德勃罗指令预算为 20 亿条、输出上限为 128 KiB，超出时会提示复位模拟器，建议降低迭代次数，或在实板上运行。
-
-此示例仅增加 Studio 内网页面和 C 示例，不修改 Bootloader、CPU RTL 或 bitstream。使用打包的 Windows EXE 时，网页和示例内嵌在 EXE 中；要在其他电脑上使用更新后的可视化界面，需按 [Windows 构建说明](windows/README.md)重新打包。
+- C 程序逐行计算 256 × 160 个像素，板上只需 256 字节行缓冲。Studio 收到每行就上色，最后核对行数、迭代总数和八位 FNV-1a 校验值。全景单帧应为 `c3a7ffc6`。若界面提示校验失败，即使 CPU 正常返回 0，也应检查数据传输后重试。
+- 「确认参数后耗时」从 Studio 收到 CPU 的 `@CFG` 确认开始，到收到图像或压力测试结果为止，排除了编译、下载和手动输入时间。图像模式仅像素行就有 82,400 字节，在 115200、8N1 下传输至少约 7.15 秒，另有计算开销。压力模式省去像素传输，仍包含少量通信和主机处理时间。两种耗时都不能用于直接计算 CPI。
+- 本版 Windows EXE 编译该示例时，Mini 静态占用 4,160 字节，Newlib Nano 占用 16,848 字节。若本地模拟达到指令上限，可复位模拟器后降低迭代上限再试。
 
 ## 5. 能运行多大的程序
 
@@ -171,7 +175,7 @@ Studio 等待程序发出就绪标记后再发送运行模式；收到参数提�
 
 复位从地址 0 启动。上位机先发 `?`，加载器回 `RVBOOT1`。上位机发 `L` 加三个小端 32 位数，依次为长度、CRC32 和本轮编号。板端检查长度，回 `SEND` 后接收每块最多 512 字节的 BIN，非末块回 `NEXT`。最后从 RAM 读回计算 CRC32，匹配才发 `READY`。收到 `G` 后回复 `RUN`，跳到 `0x1000`。应用初始化栈、全局指针和 BSS 后调用 main。返回时经地址 4 回到加载器。加载器对 `0x80002010` 执行一次 32 位写入，锁存本轮的退出码，然后通过 UART 报告本轮编号和相同的返回值，再次等待下载。协议应答均以 LF 结束。代码见 `loader/monitor.c`、`runtime/start.S` 和 `web/link.js`。
 
-复现测试时在仓库根目录执行以下命令。RTL 测试依赖 Verilator、C++、Make 和交叉编译器。使用 xPack 可同时测试两套运行库，只有普通裸机 GCC 时去掉 nano。Node 测试可选。
+使用完整工程复现测试时在仓库根目录执行以下命令。测试依赖 Python 3、Icarus Verilog、Verilator、C++、Make 和交叉编译器。使用 xPack 可同时测试两套运行库，只有普通裸机 GCC 时去掉 nano。Node 测试可选。
 
 ```sh
 make test

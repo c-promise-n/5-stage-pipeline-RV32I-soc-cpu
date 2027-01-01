@@ -90,3 +90,20 @@ footer{padding:13px 2px}
  .right.has-visualizer .visualizer{flex-basis:220px}
 }
 @media(max-width:540px){header{flex-wrap:wrap;height:auto;padding-block:10px}#draft,.tools .space{display:none}pre,textarea,#log{font-size:13px}#lines{min-width:30px;padding-inline:4px}}
+.view-tools,.zoom-tools,.view-caption{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
+.view-tools{flex-wrap:wrap}
+.view-tools button,.view-tools select{height:30px;padding:0 10px}
+.zoom-tools{gap:0}
+.zoom-tools button{width:30px;font-size:17px}
+#zoom-out{border-radius:7px 0 0 7px}
+#zoom-in{border-radius:0 7px 7px 0}
+#zoom-scale{width:61px;text-align:center;font:12px/28px var(--mono);background:#f5f8ff;border-block:1px solid #ccd6e4}
+.view-caption{flex-wrap:wrap;justify-content:space-between;font-size:11px}
+#view-params{font:11px var(--mono)}
+#mandel-canvas.interactive{cursor:crosshair}
+@media(min-width:901px) and (max-height:820px){
+ header{height:58px}main{height:calc(100dvh - 58px)}.tools{padding:12px 0}
+ .visualizer{gap:6px;padding-block:9px}.right{gap:8px}
+ .right.has-visualizer progress{margin:6px 0}
+ footer{padding-block:8px}
+}
