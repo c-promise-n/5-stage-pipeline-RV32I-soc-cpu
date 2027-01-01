@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 小组成员、学号 | 陈诺，学号及其余成员【待填】 |
+| 小组成员、学号 | 陈诺，宋品逢25303040014学号及其余成员【待填】 |
 | 实验日期 | 【待填】 |
 | 开发板 | Digilent Basys 3，Artix-7 XC7A35T-CPG236-1 |
 | 开发工具 | Vivado 2019.1、RV32I 交叉编译工具链 |
@@ -19,7 +19,7 @@
 | 成员 | 实际负责的模块与工作 | 对应文件、测试或交付物 |
 | --- | --- | --- |
 | 陈诺 | 【待填】 | 【待填】 |
-| 【姓名、学号待填】 | 【待填】 | 【待填】 |
+| 宋品逢 25303040014 | 译码器、控制器；cpu顶层；soc整体设计；约束文件编写；工程自动化tcl脚本编写| `control_unit.v` `soc_top.v` `uart_top.v` `seg_led.v` `cpu_top.v`  |
 | 【姓名、学号待填】 | 【待填】 | 【待填】 |
 
 ## 2. 指令与控制方式
@@ -97,18 +97,26 @@ RAM 容量为 32 KiB，组织为 8192 × 32 bit，同步读并支持按字节写
 
 ### 3.2 数码管与状态 LED
 
-`seg_led` 将 32 位退出码分为高、低各 16 位，四位数码管按十六进制循环扫描。100 MHz 时钟分频得到约 4 kHz 的位选步进频率，每位约 1 kHz。左右按键以 1 kHz 采样，连续八次采样一致才确认按键状态。复位后显示 `----`，首次收到退出值后默认显示低 16 位，右键选择高 16 位并点亮小数点，左键切回低位。LED9 指示退出码有效，其他 LED 指示运行、停机、访存、写回、流水线等待、分支重定向和错误等状态。
+数码管显示程序退出码，显示内容由软件侧定义，程序未结束时显示`----`。按下左键按钮（W19）显示低8位，按下右键按钮（T17）显示高8位，显示高8位时小数点点亮。
 
-```verilog
-// rtl/soc/seg_led.v，节选
-wire [15:0] selected_half = show_high_half ? exit_code[31:16] : exit_code[15:0];
-assign led[9] = exit_valid;
-assign dp_n = !(show_high_half && (scan_digit == 2'd0));
-// 组合块中，每次只使能一个低有效位选。
-an_n = ~(4'b0001 << scan_digit);
-```
+LED显示内容如下
+| LED | 含义 | 说明 |
+|---|---|---|
+| `led[0]` | CPU 运行指示 | CPU 未复位、未停机且程序未退出时闪烁；默认时钟 100 MHz 下约每秒完整闪烁一次。 |
+| `led[1]` | CPU 已停机 | `cpu_halted` 置位时亮。 |
+| `led[2]` | RAM/UART 访存活动 | 有数据读写或 UART 读写请求时亮。 |
+| `led[3]` | WB 寄存器写使能 | WB 阶段正在写寄存器时亮。 |
+| `led[4]` | 内存/外设停顿 | `mem_stall` 置位时亮，例如 UART TX 忙导致的等待。 |
+| `led[5]` | load-use 冒险停顿 | 检测到 load-use 数据冒险导致的流水线停顿时亮。 |
+| `led[6]` | 分支/跳转重定向 | EX 阶段分支或跳转被采纳时亮。 |
+| `led[7]` | 非法指令 | ID 阶段有效指令被判为非法时亮。 |
+| `led[8]` | UART 地址错误 | UART 报告无效地址时亮。 |
+| `led[9]` | 退出码有效 | 退出寄存器收到有效写入后亮；此时数码管显示退出码。 |
 
-[数码管显示说明](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/blob/1680b02/docs/seg_led_display.md) · [显示 RTL](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/blob/1680b02/rtl/soc/seg_led.v)
+
+[数码管显示说明文档](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/blob/1680b02/docs/seg_led_display.md)
+
+[显示 RTL源码](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/blob/1680b02/rtl/soc/seg_led.v)
 
 ### 3.3 CPU、访存与写回核心代码节选
 
@@ -242,7 +250,7 @@ return 0;
 
 回归入口为 `make test`，调用 `scripts/run_regression.py`，逐个编译并执行 `tb_*.v`。通过判据同时要求编译、运行返回码为 0，且输出出现 `PASS`、没有 `FAIL`。Bootloader 的 RTL 回放可用 `bash sw/boot/tests/run.sh mini nano`，需要 Verilator、C++ 工具链、Make 和相应 RISC-V GCC。IDE 的本地模拟用于功能预检，流水线冒险和周期统计以 RTL 用例为准。表中列的是已有测试内容，指令级覆盖应再对照具体断言与完整回归记录。
 
-### 5.2 关键定向用例与判据
+### 5.2 重要benchmark
 
 | 验证目标 | 激励与检查 |
 | --- | --- |
