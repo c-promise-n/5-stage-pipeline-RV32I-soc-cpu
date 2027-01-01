@@ -4,15 +4,15 @@
 
 在电脑上编写单文件 C 程序，点击 **编译并运行**。本机 GCC 生成 RV32I 机器码，上位机通过 USB 串口下载到开发板。板上 CPU 执行程序，`scanf` 从终端读取输入，`printf` 把结果发回终端。程序正常退出后，立即可以下载下一份程序。
 
-**第一次需要生成含 Bootloader 的 bitstream。** 同一次 FPGA 配置期间，修改 C 程序只需点一次「编译并运行」。用 JTAG 临时配置的板子断电后，重新下载已保存的 bitstream 即可。建议验收前把新旧两份 `.bit` 都另存到 Vivado 输出目录以外。
+**首次上板和从旧版升级到数码管版时，都要用新的 `sw/boot/boot.hex` 重新生成并下载 bitstream。** 现有 Windows EXE 可以继续用。 同一次 FPGA 配置期间，修改 C 程序只需点一次「编译并运行」。用 JTAG 临时配置的板子断电后，重新下载已保存的 bitstream 即可。建议验收前把新旧两份 `.bit` 都另存到 Vivado 输出目录以外。
 
 ## 1. 选择要下载的文件
 
 | 当前情况 | 操作 |
 |---|---|
-| 已有含 Bootloader 的 `boot.bit`，或只想在电脑上模拟 | 只需下载上方 EXE，直接看第 2 节。若板子断电后丢失配置，按第 3 节第 4 步重新加载 `boot.bit`。 |
+| 已有含本版 Bootloader 的 `boot.bit`，或只想在电脑上模拟 | 只需下载上方 EXE，直接看第 2 节。若板子断电后丢失配置，按第 3 节重新加载 `boot.bit`。 |
 | 板上还是回显或固定排序程序 | 准备 EXE 和 [boot.hex](boot.hex)，按第 3 节更新原 Vivado 工程。保留旧的 `.bit` 以便切回。 |
-| 首次建立 Vivado 工程 | 下载下面的完整分支，内含 RTL、约束、Bootloader 和 EXE。 |
+| 首次建立 Vivado 工程 | 下载下面的软件分支。需要数码管时，请按第 3 节同时使用队友的显示硬件和约束。 |
 | 希望修改或重新打包上位机 | 下载上方源码 ZIP，解压后在包含 `sw` 的目录按 [Windows 构建说明](windows/README.md) 操作。源码包仅含软件部分。 |
 
 ### 获取完整工程
@@ -24,7 +24,7 @@ git clone --branch feat/uart-boot-ide --single-branch https://github.com/c-promi
 cd D:\rv32
 ```
 
-**已有跑通的旧工程时**，最稳妥的做法是保留旧目录，直接在新目录完成后续步骤。若想沿用旧 Vivado 工程，也可以只复制新分支的 `sw/boot/boot.hex` 到旧工程同一相对位置，并在旧工程修改第 3 节的一行参数。电脑端可从任意目录运行 EXE，所需运行库已内置。保留原工程里的 `sw/build/main.hex` 和 `sw/demo/sort.hex`。前者属于本地构建产物，Git 默认忽略。
+**已有跑通的旧工程时**，最稳妥的做法是保留旧目录，直接在新目录完成后续步骤。若想沿用旧 Vivado 工程，也可以将新版 `sw/boot/boot.hex` 复制到旧工程同一相对位置，并按第 3 节核对参数。要显示退出码，工程还需包含数码管 RTL、顶层接线与 XDC。电脑端可从任意目录运行 EXE，所需运行库已内置。保留原工程里的 `sw/build/main.hex` 和 `sw/demo/sort.hex`。前者属于本地构建产物，Git 默认忽略。
 
 ## 2. Windows 验收电脑双击启动
 
@@ -33,7 +33,7 @@ cd D:\rv32
 1. 双击下载的 **`RV32I-Studio.exe`**。完整工程中的位置为 `sw\boot\windows\RV32I-Studio.exe`。首次启动会把约 122 MiB 的工具解压到 `%LOCALAPPDATA%\RV32I-Studio`，建议预留 250 MiB。
 2. **保留启动窗口**。如果界面没有自动打开，用 Edge 或 Chrome 打开窗口显示的本机地址。默认是 `http://127.0.0.1:8765/`，若端口被占用，EXE 会自动选择其他端口。
 3. **离线检查**。右上角黄色「本地模拟」表示程序运行在浏览器内。选择「载入示例 → 交互加法」，点击「编译并运行」，看到输入提示后在右下方发送 `17 25`。应输出 `17 + 25 = 42` 并返回 0。
-4. **实板演示**。若开发板已加载含 Bootloader 的 bitstream，从第 3 节第 5 步连接 COM 口。确认右上角变为绿色「实板在线」后，再点击「编译并运行」。结束时先断开串口，关闭界面，再关闭启动窗口。
+4. **实板演示**。若开发板已加载新 bitstream，直接按第 3 节的「连接串口」操作。确认右上角变为绿色「实板在线」后，再点击「编译并运行」。结束时先断开串口，关闭界面，再关闭启动窗口。
 
 ### 可选的验收前自检
 
@@ -44,27 +44,67 @@ Get-FileHash .\RV32I-Studio.exe -Algorithm SHA256
 .\RV32I-Studio.exe --self-test
 ```
 
-## 3. Vivado 首次上板
+## 3. Vivado 上板与数码管验证
 
-1. **沿用已有工程**时直接打开对应的 `.xpr`。**全新目录**中，可在 Vivado Tcl Console 运行下面两行。脚本会删除并重建当前仓库的 `work/riscv_soc`，请勿在未备份的旧工程里重复执行。
+### 先确认工程版本
 
-   ```tcl
-   cd D:/rv32
-   source scripts/create_project.tcl
-   ```
+软件分支提供 Bootloader、上位机及 `soc_top.v` 的初始化参数。数码管模块、顶层接线、约束和批处理脚本来自队友的 [feat/led_seg_dispaly 分支](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/tree/feat/led_seg_dispaly)（验证版本 `70758bb`）。**单独使用软件分支时，按方式 B 调整路径即可通过串口验收。数码管显示还需要合入显示硬件。** 已包含 `rtl/soc/seg_led.v`、数码管顶层接线、对应 XDC 和 `scripts/build.tcl` 的集成工程可直接使用方式 A。
 
-2. 确认顶层为 `soc_top`。打开 Vivado Sources 中实际参与综合的 `rtl/soc/soc_top.v`，核对下行。新分支已经设置好，仅旧工程需要手动改这一行。
+若从第 1 节的全新软件分支克隆开始，可在本地新建集成分支。以下步骤不会推送或改动队友的远端分支。
 
-   ```verilog
-   parameter RAM_INIT_FILE = `ifdef SYNTHESIS "../../../../sw/boot/boot.hex" `else "" `endif
-   ```
+```powershell
+git switch -c local/studio-display
+git fetch origin feat/led_seg_dispaly
+git merge --no-edit FETCH_HEAD
+```
 
-   路径以 `work/riscv_soc/riscv_soc.runs/synth_1` 为起点。自建工程层级不同时，按实际 `synth_1` 目录调整相对路径。可在 Tcl Console 用 `file exists D:/rv32/sw/boot/boot.hex` 确认文件存在。分支内已提供 8192 行的镜像，无需手动编译 Bootloader。
+若手动更新已有的数码管工程，请保留该工程的顶层端口、显示接线和约束。复制新版 `sw/boot/boot.hex`，仅将 `rtl/soc/soc_top.v` 的 `RAM_INIT_FILE` 调整为下面所选方式的相对路径。不要用无显示端口的旧顶层覆盖它。
 
-3. 若此前综合过，先在 **Design Runs → synth_1 → Reset Run** 清除旧结果。运行 **Run Synthesis → Run Implementation → Generate Bitstream**。检查综合日志中没有 `boot.hex` 打开失败、RAM 初始化失败等消息，检查 100 MHz 时序是否满足。另存 `work/riscv_soc/riscv_soc.runs/impl_1/soc_top.bit` 为 `boot.bit`。
-4. 接上 Basys 3 的 USB 数据线并上电，打开 **Hardware Manager → Open Target → Auto Connect → Program Device**，选择新生成的 bitstream。
-5. 关闭串口助手、旧演示网页和占用同一 COM 口的其他软件。按下再松开中央复位键 **BTNC（U18）**。在 Studio 点 **连接开发板**，选择对应串口。可在设备管理器的「端口 (COM 和 LPT)」里通过拔插确认设备。
-6. 等右上角变为绿色 **实板在线 · 115200**，终端显示 `RVBOOT1` 握手成功。此后点击「编译并运行」才会往板上下载。连接失败会报错并停止，不会在后台自动切换为模拟执行。主动「断开串口」会回到黄色本地模拟。
+### 方式 A · 脚本综合（推荐用于集成工程）
+
+`scripts/build.tcl` 在 `work/bitstream` 内运行 `synth_design`，所以综合时默认回退两级。普通 RTL 仿真仍默认使用空镜像。
+
+```verilog
+parameter RAM_INIT_FILE = `ifdef SYNTHESIS "../../sw/boot/boot.hex" `else "" `endif
+```
+
+在能调用 Vivado 的 PowerShell 中，从仓库根目录运行下列命令。此脚本创建内存工程，无需先执行 `create_project.tcl`。
+
+```powershell
+vivado -mode batch -source scripts/build.tcl
+if ($LASTEXITCODE -ne 0) { throw "Vivado build failed" }
+```
+
+确认综合日志无 RAM 初始化或打开 HEX 失败的信息，检查 100 MHz 时序。新文件为 `work/bitstream/soc_top.bit`。连接 Basys 3 并上电后，执行下行或在 Hardware Manager 中用 Program Device 选择该文件。
+
+```powershell
+vivado -mode batch -source scripts/program_board.tcl
+```
+
+### 方式 B · Vivado 图形工程
+
+1. 打开已有的 `.xpr`。新工程可在仓库根目录的 Vivado Tcl Console 中运行 `source scripts/create_project.tcl`，该脚本会删除并重建 `work/riscv_soc`，请先备份旧工程。
+2. **图形工程使用四级路径**。对于 `work/riscv_soc/riscv_soc.runs/synth_1`，将上述参数中的字符串改为 `../../../../sw/boot/boot.hex`。切回方式 A 时还原成两级。自建工程请从实际综合工作目录计算相对路径。
+3. 如已综合过，先对 `synth_1` 执行 Reset Run，再运行综合、实现和 Generate Bitstream。检查 RAM 初始化日志与 100 MHz 时序。连接板卡并上电，在 Hardware Manager 中选择 `work/riscv_soc/riscv_soc.runs/impl_1/soc_top.bit` 下载。
+
+### 连接串口
+
+关闭占用同一 COM 口的串口助手和旧网页。按下再松开中央复位键 **BTNC（U18）**。点击 Studio 的「连接开发板」并选择对应串口。确认右上角为绿色 **实板在线 · 115200**，终端显示 `RVBOOT1` 握手成功。断开后会回到本地模拟。可将通过验证的 bitstream 另存为 `boot.bit`。
+
+### 检查退出码
+
+在实板在线时，点击「打开文件」载入 [display.c](examples/display.c)，或直接输入以下程序，点击「编译并运行」。
+
+```c
+int main(void) {
+    return 0x12345678;
+}
+```
+
+- 复位后数码管显示 `----`。第一次正常返回后，终端显示十进制返回值 `305419896`，LED9 点亮，默认显示低 16 位 `5678`。
+- 按右键显示高 16 位 `1234`，小数点亮。按左键切回 `5678`。保持低位模式，再运行「Hello 与返回值」应更新为 `0007`，再运行返回 0 的程序应更新为 `0000`。
+- 显示内容取自 `main` 的返回值或 Newlib 的 `exit(status)`，与 `printf` 打印的数字相互独立。希望显示计算结果时，可让函数返回该结果。数码管按十六进制显示，例如十进制 42 对应 `002A`。
+- 现有硬件的 `exit_valid` 只在复位时清零。第一次退出后 LED9 常亮、LED0 停止闪烁，下一次运行期间仍保留上次的退出码，直到新的返回值覆盖它。CPU 会继续处理串口下载，无需在两次运行间复位。死循环、强制复位和失败的下载不会产生正常返回码。
 
 ## 4. 验收现场建议
 
@@ -106,11 +146,11 @@ Get-FileHash .\RV32I-Studio.exe -Algorithm SHA256
 | 程序在等输入 | 发送所需个数的参数，避免在 scanf 格式末尾加空格或换行。 |
 | 程序死循环或卡住 | 实板按 BTNC，再「断开串口 → 连接开发板」。断开连接本身不会停止 CPU。本地模拟可点「复位模拟器」。 |
 | Application too large | 改用 Mini，缩小数组和字符串，检查 BSS。不要把超大的数组挪到 4 KiB 栈上。 |
-| 想退回旧演示 | 直接下载备份的旧 bitstream，或把同一参数改回 `../../../../sw/demo/sort.hex` 或已有的 `../../../../sw/build/main.hex` 并重新综合。 |
+| 想退回旧演示 | 可下载备份的旧 bitstream。重新综合时，方式 A 用 `../../sw/demo/sort.hex` 或已有的 `../../sw/build/main.hex`，方式 B 对应路径前再加两级 `../../`。 |
 
 ## 7. 答辩时怎么解释 Bootloader
 
-复位从地址 0 启动。上位机先发 `?`，加载器回 `RVBOOT1`。上位机发 `L` 加三个小端 32 位数，依次为长度、CRC32 和本轮编号。板端检查长度，回 `SEND` 后接收每块最多 512 字节的 BIN，非末块回 `NEXT`。最后从 RAM 读回计算 CRC32，匹配才发 `READY`。收到 `G` 后回复 `RUN`，跳到 `0x1000`。应用初始化栈、全局指针和 BSS 后调用 main。返回时经地址 4 回到加载器，报告本轮编号和返回值，再次等待下载。协议应答均以 LF 结束。代码见 `loader/monitor.c`、`runtime/start.S` 和 `web/link.js`。
+复位从地址 0 启动。上位机先发 `?`，加载器回 `RVBOOT1`。上位机发 `L` 加三个小端 32 位数，依次为长度、CRC32 和本轮编号。板端检查长度，回 `SEND` 后接收每块最多 512 字节的 BIN，非末块回 `NEXT`。最后从 RAM 读回计算 CRC32，匹配才发 `READY`。收到 `G` 后回复 `RUN`，跳到 `0x1000`。应用初始化栈、全局指针和 BSS 后调用 main。返回时经地址 4 回到加载器。加载器对 `0x80002010` 执行一次 32 位写入，锁存本轮的退出码，然后通过 UART 报告本轮编号和相同的返回值，再次等待下载。协议应答均以 LF 结束。代码见 `loader/monitor.c`、`runtime/start.S` 和 `web/link.js`。
 
 复现测试时在仓库根目录执行以下命令。RTL 测试依赖 Verilator、C++、Make 和交叉编译器。使用 xPack 可同时测试两套运行库，只有普通裸机 GCC 时去掉 nano。Node 测试可选。
 
@@ -121,7 +161,7 @@ bash sw/boot/tests/run.sh mini nano
 node sw/boot/tests/link.cjs
 ```
 
-测试直接使用随仓库提交的 boot.hex。修改加载器源码后可运行 `python3 sw/boot/build.py loader` 重建镜像，之后需要重新生成 bitstream。仅修改上位机中的应用源码无需此步骤。
+串口测试在 `work/bitstream` 下按综合默认路径加载随仓库提交的 `boot.hex`，核对每次正常返回只写一次退出码。有显示模块时，还会检查实际段码、LED 和高低位切换。修改加载器源码后可运行 `python3 sw/boot/build.py loader` 重建镜像，之后需要重新生成 bitstream。仅修改上位机中的应用源码无需此步骤。
 
 ## 8. 可选的 Python 源码启动方式
 

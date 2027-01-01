@@ -2,7 +2,7 @@
 
 [下载 Windows x64 单文件版（约 48 MiB）](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio.exe) · [下载打包源码 ZIP](https://github.com/c-promise-n/5-stage-pipeline-RV32I-soc-cpu/raw/refs/heads/feat/uart-boot-ide/sw/boot/windows/RV32I-Studio-Windows-source.zip)
 
-**本分支默认加载 [UART Bootloader](boot/boot.hex)。** 验收电脑上双击 `sw\boot\windows\RV32I-Studio.exe` 即可启动。首次配置开发板请看 [RV32I Studio 上板和交互式 C 编程指南](boot/README.md)。需要重新打包时请看 [Windows 构建说明](boot/windows/README.md)。独立的[排序演示](demo/README.md)和下文的回显程序都需要切换初始化镜像并重新生成 bitstream。
+**本分支默认加载 [UART Bootloader](boot/boot.hex)。** 批处理综合从 `work/bitstream` 使用 `../../sw/boot/boot.hex`，Vivado 图形工程从 `synth_1` 使用 `../../../../sw/boot/boot.hex`。 验收电脑上双击 `sw\boot\windows\RV32I-Studio.exe` 即可启动。首次配置开发板请看 [RV32I Studio 上板和交互式 C 编程指南](boot/README.md)。需要重新打包时请看 [Windows 构建说明](boot/windows/README.md)。独立的[排序演示](demo/README.md)和下文的回显程序都需要切换初始化镜像并重新生成 bitstream。
 
 默认软件构建目标 [apps/board.c](apps/board.c) 在每次复位后检查 `.data` 初值、`.bss` 清零和两个 RAM 字的读写，然后一直回显串口收到的字节。原有的 [newlib 示例](apps/hello.c) 可单独构建。以下命令均在仓库根目录执行。
 
@@ -21,7 +21,7 @@ make -C sw check
 ## 2. 切换到回显程序并上板
 
 1. 新建工程时，在仓库根目录启动 Vivado 并在 Tcl Console 运行 `source scripts/create_project.tcl`。该脚本会删除并重建 `work/riscv_soc`，已有工程可以直接打开。
-2. 要使用回显程序，将 `rtl/soc/soc_top.v` 中 `RAM_INIT_FILE` 的综合默认路径从 `../../../../sw/boot/boot.hex` 改为 `../../../../sw/build/main.hex`。相对路径以综合目录 `work/riscv_soc/riscv_soc.runs/synth_1` 为起点。自建工程若目录层级不同，按实际综合工作目录覆盖此参数。
+2. 要使用回显程序，将 `rtl/soc/soc_top.v` 中 `RAM_INIT_FILE` 的综合路径改为 `../../../../sw/build/main.hex`，该路径以图形工程的 `work/riscv_soc/riscv_soc.runs/synth_1` 为起点。若使用队友的 `scripts/build.tcl`，则改为 `../../sw/build/main.hex`。自建工程若目录层级不同，按实际综合工作目录覆盖此参数。
 3. 运行综合、实现和 Generate Bitstream。检查综合日志中没有 RAM 文件打开失败的消息，并检查 100 MHz 时序。**每次更换固件都要重新运行综合和实现，再生成并下载 bitstream**。若 Vivado 没有检测到外部 HEX 变化，先对综合运行执行 Reset Run。
 4. 通过 Hardware Manager 下载到 Basys 3。打开 USB 串口，设为 **115200、8N1、无流控、关闭本地回显**，按下再松开中央复位键（U18）。
 
@@ -64,6 +64,6 @@ make -C sw check APP=apps/board.c       # 恢复默认镜像
 | `0x80000000` | SB | TXDATA，发送前等待 STATUS bit 0 清零 |
 | `0x80000004` | LBU | RXDATA，读一次弹出一个字节 |
 | `0x80000008` | LBU | STATUS，bit 0 发送忙，bit 1 接收空，bit 2 接收满 |
-| `0x80002010` | SW | EXIT，锁存退出码，供仿真观察 |
+| `0x80002010` | SW | EXIT，锁存 32 位退出码，供仿真和数码管观察 |
 
 三个 UART 寄存器都要求 `strb=0001`。[uart_try_getc](uart.c) 在 FIFO 空时返回 -1，`uart_getc` 阻塞等待。newlib 的 `_read` 等到首字节后只读取当前可用数据，`_write` 原样输出。

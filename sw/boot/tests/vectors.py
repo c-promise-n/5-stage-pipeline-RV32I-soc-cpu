@@ -27,10 +27,13 @@ def upload(name,id,lib='mini'):
         if start: expect(b'NEXT\n')
         send(data[start:start+512])
     expect(b'READY\n')
+    print('201')  # Arm the exit monitor for exactly one write.
     send(b'G')
     expect(b'RUN\n')
 
 def done(id,status):
+    # Non-UART opcode followed by the expected 32-bit exit register.
+    print(f'200 {status:08x}')
     expect(f'\x1eEXIT 0x{id:08x} 0x{status:08x}\nRVBOOT1\n'.encode())
 
 expect(b'RVBOOT1\n')
@@ -63,6 +66,9 @@ expect(b'Pass 1 | 3 -2 8 1 4 9\nPass 2 | -2 3 1 4 8 9\n')
 for i in range(3,6):
     expect(f'Pass {i} | -2 1 3 4 8 9\n'.encode())
 done(9,0)
+# Exercise both display halves with nonzero, distinct digits.
+upload('display.c',11)
+done(11,0x12345678)
 # Aborted upload must not leave a valid G target.
 header(4,0,10)
 expect(b'SEND\n')

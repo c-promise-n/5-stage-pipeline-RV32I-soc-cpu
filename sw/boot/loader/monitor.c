@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "board.h"
 #include "uart.h"
 
 #define APP_BASE 0x1000u
@@ -74,6 +75,9 @@ void monitor(uint32_t status, unsigned returned)
 {
     int ready = 0;
     if (returned) {
+        /* Both runtimes return via address 4. Publish the same 32 bits as
+           the UART EXIT record, without stopping the next download. */
+        *(volatile uint32_t *)(uintptr_t)MMIO_EXIT = status;
         uart_puts("\036EXIT ");
         uart_puthex(tag);
         uart_putc(' ');

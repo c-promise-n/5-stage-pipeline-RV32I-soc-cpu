@@ -1,7 +1,7 @@
 // RV32I functional preview. UART reads suspend the worker until the next packet.
 // No cycle or FIFO timing model. Both targets execute the same loader and application.
 'use strict';
-function makeCPU(boot){
+function makeCPU(boot, onExitCode = () => {}){
  const m=new DataView(new ArrayBuffer(32768)),r=new Int32Array(32);
  boot.trim().split(/\s+/).forEach((h,i)=>m.setUint32(i*4,parseInt(h,16),true));
  let pc=0;
@@ -49,6 +49,7 @@ function makeCPU(boot){
    case 0x23:
     addr=(a+((w>>25<<5)|(w>>>7&31)))>>>0;
     if(addr===0x80000000){if(output.length>=65536)throw Error('单次输出超过 64 KiB');output+=String.fromCharCode(b&255);idle=0}
+    else if(addr===0x80002010 && f===2)onExitCode(b>>>0); // exit_reg does not halt the CPU
     else if(f===0)m.setUint8(addr,b);
     else if(f===1)m.setUint16(addr,b,true);
     else m.setInt32(addr,b,true);

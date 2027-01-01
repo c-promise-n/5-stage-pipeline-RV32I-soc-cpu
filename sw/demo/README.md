@@ -1,6 +1,6 @@
 # Basys 3 · RV32I 排序演示操作指南
 
-> 本页步骤针对 `demo/uart-sort`。当前 `feat/uart-boot-ide` 分支默认使用 [Bootloader](../boot/README.md)。使用本页的独立排序网页时，需要先将初始化路径改回 `../../../../sw/demo/sort.hex` 并重新生成 bitstream。
+> 本页步骤针对 `demo/uart-sort`。当前 `feat/uart-boot-ide` 分支默认使用 [Bootloader](../boot/README.md)。使用本页的独立排序网页时，请根据综合目录选择排序镜像并重新生成 bitstream。图形工程使用 `../../../../sw/demo/sort.hex`，队友的 `scripts/build.tcl` 从 `work/bitstream` 使用 `../../sw/demo/sort.hex`。
 
 在 `demo/uart-sort` 分支中，板上的 CPU 负责比较、交换、写回 RAM 和校验结果。电脑运行 [sort.html](sort.html)，通过 USB 串口发指令并显示 CPU 返回的数组。**本分支直接加载 `sw/demo/sort.hex`，原来的 `sw/build/main.hex` 保持不变。** 两份镜像可以同时保存在工程中，每份 bitstream 启动一个程序。
 
