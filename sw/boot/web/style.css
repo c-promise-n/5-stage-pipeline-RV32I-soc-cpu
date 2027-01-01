@@ -5,6 +5,7 @@ header,.tools,.tabs,.foot,.bar,.row,footer,form,button{display:flex;align-items:
 header{height:74px;padding:0 var(--pad);background:white;border-bottom:1px solid var(--line);gap:14px}
 .logo{background:var(--blue);color:white;border-radius:11px;width:39px;padding:3px}
 h1{font-size:22px;letter-spacing:-.6px}h1 span,.tabs b{color:var(--blue)}
+h2{margin:0;font-size:16px;letter-spacing:-.2px}
 small{color:var(--dim);font-size:13px;padding-left:18px;border-left:1px solid var(--line)}
 .space{flex:1}
 #target{font-size:13px;color:#995900;background:#fff4d9;border-radius:20px;padding:6px 12px}
@@ -19,10 +20,28 @@ button.blue{background:var(--blue);color:white;border-color:transparent;padding:
 button.blue:enabled:hover{background:#1446bd;color:white}
 button svg{width:16px;fill:currentColor}
 #connect{border-color:#bbd0ff;color:var(--blue)}
-.panes{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:18px;flex:1;min-height:0}
+.panes{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:18px;flex:1;min-height:0}
 section{border-radius:14px;background:white;border:1px solid var(--line);box-shadow:0 2px 5px #19365508;overflow:hidden}
-.editor,.console,.right{display:flex;flex-direction:column;min-height:0}
-.right{gap:16px}
+.left-workspace,.editor,.console,.right{display:flex;flex-direction:column;min-height:0}
+.left-workspace{gap:12px}
+.editor{flex:0.9 1 0;min-height:180px}
+.console{flex:1.1 1 0;min-height:220px;background:#101b31;color:#e1eaff;border-color:#101b31}
+.right{gap:12px}
+.visualizer{padding:14px 16px 12px;flex:1 1 250px;min-height:220px;display:flex;flex-direction:column;gap:10px}
+.visual-head,.visual-metrics{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.visual-head p{margin:2px 0 0;color:var(--dim);font-size:11px}
+.visual-head label{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:12px;white-space:nowrap}
+.visual-head select{height:32px;padding:0 10px;font-size:12px}
+.visual-stage{position:relative;min-height:0;flex:1;overflow:hidden;border-radius:8px;background:#0b1427}
+#mandel-canvas{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+#visual-empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#e3eaff;font-size:14px;line-height:1.9;pointer-events:none}
+#visual-empty small{border:0;padding:0;color:#9aacca;font-size:11px}
+.visual-metrics{justify-content:flex-start;gap:clamp(16px,3vw,42px)}
+.visual-metrics div{display:flex;flex-direction:column;min-width:0}
+.visual-metrics span{color:var(--dim);font-size:10px}
+.visual-metrics strong{color:#243957;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.right.has-visualizer .stats .info{padding:10px 16px}
+.right.has-visualizer .stats .bar{min-height:38px}
 .tabs,.bar{padding:0 18px;min-height:50px;font-weight:650;border-bottom:1px solid var(--line)}
 .tabs button,.bar button{height:100%;border:0;border-radius:0;padding:0 12px;color:var(--dim);background:none}
 .tabs button.active{color:var(--blue);box-shadow:inset 0 -3px var(--blue)}
@@ -40,7 +59,6 @@ textarea::selection{background:#4883ff33}
 #highlight .fn{color:#165bcd}#highlight .comment{color:#708396}
 #asm{overflow:auto;padding:15px;flex:1;font-size:13px}
 .foot{border-top:1px solid var(--line);padding:8px 18px}
-.console{flex:1;background:#101b31;color:#e1eaff;border-color:#101b31}
 .console .bar{background:#192742;border-color:#2c3a53}
 .bar b{font:700 22px var(--mono);color:#70dfc7;margin-right:10px}
 .bar button{font-size:13px;padding:0 8px;color:var(--blue)}
@@ -66,8 +84,9 @@ footer{padding:13px 2px}
 [hidden]{display:none!important}
 @media(max-width:900px){
  small,footer span:last-child{display:none}
- .panes{grid-template-columns:100%;grid-template-rows:460px 540px}
+ .panes{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(600px,75vh) minmax(540px,70vh)}
  main{height:auto}header,.tools{gap:6px}button,select{padding:0 9px}
  #target{font-size:12px;padding:4px 8px}h1{font-size:18px}.logo{width:30px}
+ .right.has-visualizer .visualizer{flex-basis:220px}
 }
 @media(max-width:540px){header{flex-wrap:wrap;height:auto;padding-block:10px}#draft,.tools .space{display:none}pre,textarea,#log{font-size:13px}#lines{min-width:30px;padding-inline:4px}}

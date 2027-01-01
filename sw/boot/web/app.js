@@ -2,6 +2,8 @@
 const $ = id => document.getElementById(id);
 const source = $('source');
 let config, image, link, busy = false, online = false, writing = false;
+let activeExample = '', runExample = '', demoRx = '', demoFrame = null, demoConfig = null, demoStarted = 0;
+let demoResultReceived = false, demoModeSent = false;
 const statusText = text => $('status').textContent = text;
 
 function print(text, style='') {
@@ -23,6 +25,7 @@ function print(text, style='') {
 function controls() {
     const hardware = !!link?.port;
     const running = !!link?.running;
+    const mandelbrot = activeExample === 'mandelbrot';
     $('target').textContent = hardware ? (online ? '实板在线 · 115200' : '串口握手中') :
         (online ? '本地模拟' : '未连接');
     $('target').classList.toggle('online',hardware && online);
@@ -33,10 +36,17 @@ function controls() {
     $('build').disabled = busy || running || !config;
     $('run').disabled = $('build').disabled || !online;
     $('input').disabled = $('submit').disabled = !running || writing;
-    $('input').placeholder = running ? '输入数据，按 Enter 发送' : '程序运行后，在这里输入数据';
+    $('input').placeholder = runExample === 'mandelbrot' && running ?
+        '默认: -2048 0 12288 64 16384 · 或输入 Q12 参数' :
+        (running ? '输入数据，按 Enter 发送' : '程序运行后，在这里输入数据');
     $('asmTab').disabled = $('export').disabled = !image;
-    $('example').disabled = $('open').disabled = $('library').disabled = busy || !config;
-    source.readOnly = busy;
+    $('example').disabled = $('open').disabled = $('library').disabled = busy || running || !config;
+    $('mandel-mode').disabled = busy || running;
+    $('console-title').textContent = mandelbrot ? '渲染命令行' : '交互终端';
+    $('send').hidden = false;
+    $('visualizer').hidden = !mandelbrot;
+    $('right').classList.toggle('has-visualizer', mandelbrot);
+    source.readOnly = busy || running;
 }
 
 function showSource(show) {
@@ -101,16 +111,17 @@ source.onkeydown = event => {
         edit();
     }
 };
-function loadCode(text) {
+function loadCode(text, name='') {
     if (text.length > 65536) return print('文件超过 65536 字符。\n','err');
     if (source.value && source.value !== text && !Object.values(config.examples).includes(source.value) &&
         !confirm('替换当前草稿？如需保留，请先保存源码。')) return;
+    activeExample = name;
     source.value = text;
     source.scrollTop = source.scrollLeft = 0;
     edit();
 }
 $('example').onchange = e => {
-    if (e.target.value) loadCode(config.examples[e.target.value]);
+    if (e.target.value) loadCode(config.examples[e.target.value],e.target.value);
     e.target.value = '';
 };
 $('open').onclick = () => $('file').click();
@@ -130,6 +141,200 @@ function save(name,content) {
 $('save').onclick = () => save('main.c',source.value);
 $('export').onclick = () => save('main.bin',Uint8Array.from(atob(image.bin),c=>c.charCodeAt(0)));
 $('clear').onclick = () => $('log').replaceChildren();
+
+function visualStatus(text,good=false) {
+    $('visual-status').textContent = text;
+    $('visual-status').style.color = good ? '#08795b' : '';
+}
+
+function visualMessage(title,note) {
+    $('visual-empty-title').textContent = title;
+    $('visual-empty-note').textContent = note;
+}
+
+function q12(value) {
+    return (value/4096).toFixed(3).replace(/\.?0+$/,'');
+}
+
+function resetVisualization() {
+    demoRx = '';
+    demoFrame = null;
+    demoResultReceived = false;
+    demoModeSent = false;
+    demoStarted = performance.now();
+    $('visual-work').textContent = '—';
+    $('visual-time').textContent = '—';
+    $('visual-empty').hidden = false;
+    const canvas = $('mandel-canvas');
+    canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+    visualMessage(
+        $('mandel-mode').value === 'stress' ? 'CPU 压力测试' : '等待图像数据',
+        $('mandel-mode').value === 'stress' ? '纯计算模式 · 不传输图像' : '在终端输入渲染参数后开始计算'
+    );
+    visualStatus($('mandel-mode').value === 'stress' ? '压力测试运行中' : '等待图像数据');
+}
+
+function drawMandelRow(row) {
+    const palette = [
+        [9,17,34],[34,42,110],[48,94,196],[54,178,205],
+        [118,220,168],[247,216,119],[231,119,104],[252,240,219]
+    ];
+    const ctx = $('mandel-canvas').getContext('2d');
+    const image = ctx.createImageData(demoFrame.width,1);
+    for (let x=0; x<demoFrame.width; ++x) {
+        const iter = demoFrame.pixels[row*demoFrame.width+x];
+        const offset = x*4;
+        if (iter >= demoFrame.maxIter) {
+            image.data.set([5,9,20,255],offset);
+            continue;
+        }
+        const scaled = iter*(palette.length-1)/demoFrame.maxIter;
+        const index = Math.floor(scaled), fraction = scaled-index;
+        const a = palette[index], b = palette[Math.min(index+1,palette.length-1)];
+        for (let channel=0; channel<3; ++channel)
+            image.data[offset+channel] = Math.round(a[channel]+(b[channel]-a[channel])*fraction);
+        image.data[offset+3] = 255;
+    }
+    demoFrame.sourceContext.putImageData(image,0,row);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(demoFrame.sourceCanvas,0,row,demoFrame.width,1,0,
+        row*ctx.canvas.height/demoFrame.height,ctx.canvas.width,ctx.canvas.height/demoFrame.height);
+    $('visual-empty').hidden = true;
+}
+
+function failVisualization(message) {
+    visualStatus('数据校验失败');
+    print('曼德勃罗可视化：'+message+'\n','err');
+}
+
+function handleDemoLine(line) {
+    if (line === '@READY') {
+        if (!demoModeSent) {
+            demoModeSent = true;
+            const mode = $('mandel-mode').value === 'stress' ? '1\n' : '0\n';
+            const target = link;
+            target?.write(encode(mode)).catch(e => drop(target,e));
+        }
+        return true;
+    }
+    let match = line.match(/^@CFG,(-?\d+),(-?\d+),(\d+),(\d+),(\d+)$/);
+    if (match) {
+        demoConfig = {
+            centerX:Number(match[1]), centerY:Number(match[2]),
+            viewWidth:Number(match[3]), maxIter:Number(match[4]),
+            bailoutSq:Number(match[5])
+        };
+        $('visual-resolution').textContent = 'RV32I 定点计算 · 256 × 160 · 中心 ('+
+            q12(Number(match[1]))+', '+q12(Number(match[2]))+') · 视口 '+q12(Number(match[3]))+
+            ' · '+match[4]+' 次迭代 · 逃逸 '+q12(Number(match[5]));
+        return true;
+    }
+    match = line.match(/^@MNDL,2,(\d+),(\d+),(\d+)$/);
+    if (match) {
+        const width = Number(match[1]), height = Number(match[2]), maxIter = Number(match[3]);
+        if (width !== 256 || height !== 160 || maxIter < 8 || maxIter > 128) {
+            failVisualization('图像尺寸或迭代参数不匹配。');
+            return true;
+        }
+        const sourceCanvas = document.createElement('canvas');
+        sourceCanvas.width = width;
+        sourceCanvas.height = height;
+        demoFrame = {
+            width, height, maxIter,
+            checksum:2166136261, total:0, rows:0,
+            pixels:new Uint8Array(width*height), sourceCanvas,
+            sourceContext:sourceCanvas.getContext('2d')
+        };
+        $('visual-work').textContent = '接收像素…';
+        visualStatus('正在绘制');
+        return true;
+    }
+    match = line.match(/^@R([0-9a-f]+)$/);
+    if (match && demoFrame) {
+        if (match[1].length !== demoFrame.width*2) {
+            failVisualization('图像行宽不匹配。');
+            return true;
+        }
+        if (demoFrame.rows >= demoFrame.height) {
+            failVisualization('收到多余的图像行。');
+            return true;
+        }
+        const row = demoFrame.rows++;
+        for (let x=0; x<demoFrame.width; ++x) {
+            const value = parseInt(match[1].slice(x*2,x*2+2),16);
+            if (value > demoFrame.maxIter) {
+                failVisualization('像素迭代值超出范围。');
+                return true;
+            }
+            demoFrame.pixels[row*demoFrame.width+x] = value;
+            demoFrame.total += value;
+            demoFrame.checksum = Math.imul(demoFrame.checksum ^ value,16777619)>>>0;
+        }
+        drawMandelRow(row);
+        $('visual-work').textContent = row+1+' / '+demoFrame.height+' 行';
+        return true;
+    }
+    match = line.match(/^@DONE,(\d+),([0-9a-f]{8})$/);
+    if (match && demoFrame) {
+        demoResultReceived = true;
+        const valid = demoFrame.rows === demoFrame.height &&
+            demoFrame.total === Number(match[1]) &&
+            demoFrame.checksum === (parseInt(match[2],16)>>>0);
+        if (valid) {
+            $('visual-work').textContent = demoFrame.total.toLocaleString('zh-CN')+' 次迭代';
+            $('visual-time').textContent = ((performance.now()-demoStarted)/1000).toFixed(2)+' s';
+            visualStatus('图像与校验通过',true);
+        } else {
+            visualMessage('图像校验失败','请重新运行并检查程序输出');
+            failVisualization('像素数量或校验和不匹配。');
+        }
+        return true;
+    }
+    match = line.match(/^@STRESS,(\d+),(\d+),([0-9a-f]{8})$/);
+    if (match) {
+        demoResultReceived = true;
+        const passes = Number(match[1]), total = Number(match[2]);
+        const valid = passes === 2 && demoConfig &&
+            total <= 256*160*demoConfig.maxIter*passes;
+        if (valid) {
+            $('visual-work').textContent = passes+' 轮 · '+total.toLocaleString('zh-CN')+' 次迭代';
+            $('visual-time').textContent = ((performance.now()-demoStarted)/1000).toFixed(2)+' s';
+            visualMessage('压力测试完成','重复计算 '+passes+' 帧 · 未传输像素');
+            visualStatus('压力测试计算通过',true);
+        } else {
+            visualMessage('压力测试失败','请重新运行并检查程序输出');
+            failVisualization('压力测试结果不匹配。');
+        }
+        return true;
+    }
+    if (line.startsWith('@CFG') || line.startsWith('@MNDL') || line.startsWith('@R') ||
+        line.startsWith('@DONE') || line.startsWith('@STRESS')) {
+        failVisualization('收到格式无效的数据。');
+        return true;
+    }
+    return false;
+}
+
+function routeOutput(text,flush=false) {
+    if (runExample !== 'mandelbrot') {
+        print(text);
+        return;
+    }
+    demoRx += text;
+    let end;
+    while ((end=demoRx.indexOf('\n')) >= 0) {
+        const line = demoRx.slice(0,end).replace(/\r$/,'');
+        demoRx = demoRx.slice(end+1);
+        if (!handleDemoLine(line)) print(line+'\n');
+    }
+    if (flush && demoRx) {
+        if (!handleDemoLine(demoRx)) print(demoRx);
+        demoRx = '';
+    } else if (demoRx.length > 4096) {
+        print(demoRx.slice(0,-256),'err');
+        demoRx = demoRx.slice(-256);
+    }
+}
 
 async function drop(target,error) {
     if (target !== link) return;
@@ -154,14 +359,25 @@ async function attach(port) {
         start() {
             statusText('程序运行中');
             print('CRC32 校验通过 · 程序入口 0x1000\n','ok');
+            if (runExample === 'mandelbrot') {
+                resetVisualization();
+                const mode = $('mandel-mode').value;
+                print('曼德勃罗 '+(mode === 'stress' ? '压力测试' : '图像渲染')+'已启动，等待程序就绪。\n','note');
+            }
             controls();
             $('input').focus();
         },
-        stdout: text => print(text),
+        stdout: text => routeOutput(text),
         done(code) {
+            routeOutput('',true);
             print('程序结束 · 返回值 '+code+' · Bootloader 已就绪\n','ok');
+            if (runExample === 'mandelbrot' && code !== 0)
+                visualStatus('程序失败 · 退出码 '+code);
+            else if (runExample === 'mandelbrot' && !demoResultReceived)
+                visualStatus('未收到有效结果');
             statusText('运行结束 · 返回值 '+code);
             $('input').value = '';
+            runExample = '';
             controls();
         }
     });
@@ -199,6 +415,7 @@ $('reset').onclick = () => {
 
 async function build(run) {
     const target = link;
+    const programExample = activeExample;
     busy = true;
     controls();
     statusText('编译中…');
@@ -219,9 +436,12 @@ async function build(run) {
         statusText('编译成功');
         if (run && target === link && online) {
             try {
+                runExample = programExample;
                 statusText('开始下载…');
-                await target.upload(image);
+                const stepLimit = programExample === 'mandelbrot' ? 2000000000 : 12000000;
+                await target.upload(image,stepLimit);
             } catch(e) {
+                runExample = '';
                 await drop(target,e);
             }
         }
@@ -265,6 +485,7 @@ async function init() {
     let draft;
     try { draft = localStorage.getItem('rv32i-draft'); } catch {}
     source.value = draft ?? config.examples.add;
+    activeExample = Object.keys(config.examples).find(name => config.examples[name] === source.value) || '';
     edit();
     await attach(null);
     if (config.error) print(config.error+'\n','err');

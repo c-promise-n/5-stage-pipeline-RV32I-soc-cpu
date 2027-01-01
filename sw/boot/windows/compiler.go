@@ -138,7 +138,7 @@ func (s *studio) check() error {
 
 func (s *studio) test() error {
 	for _, lib := range []string{"mini", "nano"} {
-		for _, name := range []string{"add", "hello", "sort", "table"} {
+		for _, name := range []string{"add", "hello", "mandelbrot", "sort", "table"} {
 			app, err := s.compile(context.Background(), s.examples[name], lib)
 			if err != nil {
 				return fmt.Errorf("%s %s: %w", lib, name, err)

@@ -13,6 +13,7 @@ class BootLink {
         this.rx = '';
         this.running = false;
         this.closed = false;
+        this.stepLimit = 12000000;
     }
 
     async open(boot) {
@@ -64,7 +65,7 @@ class BootLink {
 
     async write(bytes,boot) {
         if (this.closed) throw Error('连接已关闭');
-        if (this.vm) this.vm.postMessage({bytes,boot});
+        if (this.vm) this.vm.postMessage({bytes,boot,stepLimit:this.stepLimit});
         else await this.writer.write(bytes);
     }
 
@@ -83,7 +84,8 @@ class BootLink {
         });
     }
 
-    async upload(image) {
+    async upload(image,stepLimit=12000000) {
+        this.stepLimit = stepLimit;
         const bytes = Uint8Array.from(atob(image.bin), c => c.charCodeAt(0));
         const id = crypto.getRandomValues(new Uint32Array(1))[0];
         this.exitLength = '\x1eEXIT 0x00000000 0x00000000\nRVBOOT1\n'.length;

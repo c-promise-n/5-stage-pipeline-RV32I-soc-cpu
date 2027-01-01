@@ -14,9 +14,9 @@
 
 ## 验收前检查
 
-本次提交的 EXE 共 49,990,144 字节。SHA-256 为 `b34281025e19c098d24622c841f4ccf0b8765e37ef49156c21fb6ae84d9ce774`。
+当前构建的 EXE 共 50,644,480 字节。SHA-256 为 `4ade2e1eb9583972c761500d4c9d647404492e4ccceb26e3c13581fb453979b5`。
 
-只编译可信的 C 源码。程序未做 Windows 代码签名，建议提前在验收机上按当地软件管理要求测试。可在 PowerShell 中运行以下可选命令。第二行离线编译四个示例的 Mini 和 Newlib Nano 版本，应得到八个 PASS。
+只编译可信的 C 源码。程序未做 Windows 代码签名，建议提前在验收机上按当地软件管理要求测试。可在 PowerShell 中运行以下可选命令。第二行离线编译五个示例的 Mini 和 Newlib Nano 版本，应得到十个 PASS。
 
 ```powershell
 Get-FileHash .\RV32I-Studio.exe -Algorithm SHA256
@@ -34,6 +34,6 @@ py -3 sw/boot/windows/package.py xpack-riscv-none-elf-gcc-15.2.0-1-win32-x64.zip
 .\RV32I-Studio.exe --self-test
 ```
 
-新生成的 EXE 位于当前目录，原有的 `sw/boot/windows/RV32I-Studio.exe` 保持不变。修改网页、示例或应用运行库后，需重新打包才能更新单文件版。只在编辑器里修改 C 程序时可以直接编译运行。
+新生成的 EXE 默认位于指定的输出路径；本仓库更新内置软件时，以 `sw/boot/windows/RV32I-Studio.exe` 为交付文件。修改网页、示例或应用运行库后，需重新打包才能更新单文件版。只在编辑器里修改 C 程序时可以直接编译运行。
 
 脚本检查工具链 SHA-256，复用原版的编译选项、启动代码、链接脚本、示例和网页。Windows 服务使用 Go 标准库，编译过程中目标二进制只交给模拟器或开发板。首次运行时会同时解出 `licenses` 及 `gcc/distro-info/licenses` 下的工具链许可与来源信息。

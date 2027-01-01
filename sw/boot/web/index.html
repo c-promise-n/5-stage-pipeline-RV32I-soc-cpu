@@ -23,6 +23,7 @@
   <div class="tools">
     <select id="example" aria-label="载入示例">
       <option value="">载入示例</option><option value="add">交互加法</option><option value="sort">冒泡排序</option>
+      <option value="mandelbrot">曼德勃罗可视化</option>
       <option value="table">九九乘法表</option><option value="hello">Hello 与返回值</option>
     </select>
     <input type="file" id="file" accept=".c,.txt" hidden>
@@ -35,23 +36,45 @@
     <button class="blue" id="run" disabled title="Ctrl + Enter"><svg viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z"/></svg>编译并运行</button>
   </div>
   <div class="panes">
-    <section class="editor">
-      <div class="tabs"><button id="srcTab" class="active"><b>C</b> main.c</button><button id="asmTab" disabled>反汇编</button><div class="space"></div><span id="draft"></span></div>
-      <div id="code">
-        <pre id="lines" aria-hidden="true"></pre>
-        <div class="stack">
-          <pre id="highlight" aria-hidden="true"></pre>
-          <textarea id="source" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" aria-label="C 源码" maxlength="65536"></textarea>
+    <div class="left-workspace">
+      <section class="editor">
+        <div class="tabs"><button id="srcTab" class="active"><b>C</b> main.c</button><button id="asmTab" disabled>反汇编</button><div class="space"></div><span id="draft"></span></div>
+        <div id="code">
+          <pre id="lines" aria-hidden="true"></pre>
+          <div class="stack">
+            <pre id="highlight" aria-hidden="true"></pre>
+            <textarea id="source" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" aria-label="C 源码" maxlength="65536"></textarea>
+          </div>
         </div>
-      </div>
-      <pre id="asm" hidden></pre>
-      <div class="foot"><span id="cursor"></span><div class="space"></div><span>C11 &nbsp; · &nbsp; UTF-8 &nbsp; · &nbsp; RV32I / ILP32</span></div>
-    </section>
-    <div class="right">
+        <pre id="asm" hidden></pre>
+        <div class="foot"><span id="cursor"></span><div class="space"></div><span>C11 &nbsp; · &nbsp; UTF-8 &nbsp; · &nbsp; RV32I / ILP32</span></div>
+      </section>
       <section class="console">
-        <div class="bar"><b>›_</b> 交互终端 <div class="space"></div><button id="reset">复位模拟器</button><button id="clear">清空</button></div>
+        <div class="bar"><b>›_</b><span id="console-title">交互终端</span><div class="space"></div><button id="reset">复位模拟器</button><button id="clear">清空</button></div>
         <div id="log" role="log" tabindex="0"></div>
         <form id="send"><span>›</span><input id="input" aria-label="终端输入" autocomplete="off" placeholder="程序运行后，在这里输入数据" disabled><button id="submit" disabled>发送 ↵</button></form>
+      </section>
+    </div>
+    <div class="right" id="right">
+      <section id="visualizer" class="visualizer" hidden>
+        <div class="visual-head">
+          <div><h2>曼德勃罗集</h2><p id="visual-resolution">RV32I 定点计算 · 256 × 160</p></div>
+          <label for="mandel-mode">运行模式
+            <select id="mandel-mode">
+              <option value="render">图像渲染</option>
+              <option value="stress">CPU 压力测试</option>
+            </select>
+          </label>
+        </div>
+        <div class="visual-stage">
+          <canvas id="mandel-canvas" width="960" height="600" aria-label="CPU 计算的曼德勃罗图像"></canvas>
+          <div id="visual-empty"><span id="visual-empty-title">等待运行</span><small id="visual-empty-note">在终端输入渲染参数后开始计算</small></div>
+        </div>
+        <div class="visual-metrics">
+          <div><span>状态</span><strong id="visual-status">选择模式后运行</strong></div>
+          <div><span>计算步数</span><strong id="visual-work">—</strong></div>
+          <div><span>耗时</span><strong id="visual-time">—</strong></div>
+        </div>
       </section>
       <section class="stats">
         <div class="bar">构建与运行<div class="space"></div><button id="export" disabled>导出 BIN ↓</button></div>

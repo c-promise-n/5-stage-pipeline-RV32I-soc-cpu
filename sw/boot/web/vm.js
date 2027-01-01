@@ -5,9 +5,9 @@ function makeCPU(boot, onExitCode = () => {}){
  const m=new DataView(new ArrayBuffer(32768)),r=new Int32Array(32);
  boot.trim().split(/\s+/).forEach((h,i)=>m.setUint32(i*4,parseInt(h,16),true));
  let pc=0;
- return function run(input){
+ return function run(input,stepLimit=12000000){
   let pos=0,output='',idle=0;
-  for(let steps=0;steps<12000000;steps++){
+  for(let steps=0;steps<stepLimit;steps++){
    const w=m.getUint32(pc,true), op=w&127,d=w>>>7&31,f=w>>>12&7;
    const a=r[w>>>15&31],b=r[w>>>20&31],imm=w>>20,hi=w>>>25;
    let next=pc+4, addr,v;
@@ -48,7 +48,7 @@ function makeCPU(boot, onExitCode = () => {}){
     break;
    case 0x23:
     addr=(a+((w>>25<<5)|(w>>>7&31)))>>>0;
-    if(addr===0x80000000){if(output.length>=65536)throw Error('单次输出超过 64 KiB');output+=String.fromCharCode(b&255);idle=0}
+    if(addr===0x80000000){if(output.length>=131072)throw Error('单次输出超过 128 KiB');output+=String.fromCharCode(b&255);idle=0}
     else if(addr===0x80002010 && f===2)onExitCode(b>>>0); // exit_reg does not halt the CPU
     else if(f===0)m.setUint8(addr,b);
     else if(f===1)m.setUint16(addr,b,true);
@@ -59,7 +59,7 @@ function makeCPU(boot, onExitCode = () => {}){
    if(d && v!==undefined)r[d]=v;
    pc=next;
   }
-  throw Error('本地执行超时，请复位模拟器。');
+  throw Error('本地执行超过 '+stepLimit.toLocaleString('zh-CN')+' 条指令预算，请复位模拟器。');
  }
 }
 
@@ -67,7 +67,7 @@ let cpu;
 onmessage = ({data}) => {
  try {
   if (data.boot) cpu = makeCPU(data.boot);
-  const raw = cpu(data.bytes || new Uint8Array());
+  const raw = cpu(data.bytes || new Uint8Array(),data.stepLimit);
   postMessage({out:Uint8Array.from(raw, c => c.charCodeAt(0))});
  } catch (error) {
   postMessage({error:error.message});

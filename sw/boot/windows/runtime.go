@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"crypto/sha256"
 	_ "embed"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 //go:embed runtime.zip
@@ -93,7 +95,18 @@ func runtimeDir() (string, error) {
 		if err = os.WriteFile(filepath.Join(tmp, "ready"), hash[:], 0600); err != nil {
 			return "", err
 		}
-		if err = os.Rename(tmp, dst); err != nil && !ready() {
+		for attempt := 0; attempt < 20; attempt++ {
+			err = os.Rename(tmp, dst)
+			if err == nil || ready() {
+				break
+			}
+			var errno syscall.Errno
+			if !errors.As(err, &errno) || (errno != 5 && errno != 32) {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		if err != nil && !ready() {
 			return "", fmt.Errorf("%w\n请关闭程序后移除损坏的缓存目录 %s 再试", err, dst)
 		}
 	}
