@@ -39,6 +39,12 @@ if {[llength $XDC_FILES] == 0} {
 }
 
 file mkdir $OUTPUT_DIR
+cd $OUTPUT_DIR
+file delete -force \
+    [file join $ROOT_DIR usage_statistics_webtalk.html] \
+    [file join $ROOT_DIR usage_statistics_webtalk.xml]
+file delete -force usage_statistics_webtalk.html usage_statistics_webtalk.xml
+config_webtalk -user off
 
 create_project -in_memory -part $FPGA_PART
 set_property target_language Verilog [current_project]

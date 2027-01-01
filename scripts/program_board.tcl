@@ -1,6 +1,6 @@
 # Program the Basys 3 FPGA from Vivado Hardware Manager.
 # Run from Vivado in batch mode, for example:
-#   vivado -mode batch -source scripts/program_boadr.tcl
+#   vivado -mode batch -source scripts/program_board.tcl
 # Optional Tcl arguments: <hardware-server-url> <bitstream-file>
 
 set SCRIPT_DIR [file dirname [file normalize [info script]]]
@@ -8,9 +8,10 @@ set ROOT_DIR [file normalize [file join $SCRIPT_DIR ..]]
 set HW_SERVER_URL "localhost:3121"
 set BIT_FILE [file join $ROOT_DIR work bitstream soc_top.bit]
 set EXPECTED_DEVICE "xc7a35t_0"
+set RUN_DIR [file join $ROOT_DIR work programming]
 
 if {[llength $argv] > 2} {
-    error "Usage: program_boadr.tcl ?hardware-server-url? ?bitstream-file?"
+    error "Usage: program_board.tcl ?hardware-server-url? ?bitstream-file?"
 }
 if {[llength $argv] >= 1} {
     set HW_SERVER_URL [lindex $argv 0]
@@ -23,7 +24,15 @@ if {![file isfile $BIT_FILE]} {
     error "Bitstream not found: $BIT_FILE. Run scripts/build.tcl first."
 }
 
-open_hw_manager
+file delete -force \
+    [file join $ROOT_DIR usage_statistics_webtalk.html] \
+    [file join $ROOT_DIR usage_statistics_webtalk.xml]
+file mkdir $RUN_DIR
+cd $RUN_DIR
+file delete -force usage_statistics_webtalk.html usage_statistics_webtalk.xml
+config_webtalk -user off
+
+open_hw
 connect_hw_server -url $HW_SERVER_URL
 open_hw_target
 
