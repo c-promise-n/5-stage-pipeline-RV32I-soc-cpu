@@ -2,18 +2,32 @@
 `default_nettype none
 
 module soc_top #(
-    parameter RAM_INIT_FILE = ""
+    parameter RAM_INIT_FILE = "",
+    parameter CLK_FREQ_HZ = 100_000_000
 ) (
     input  wire        clk,
     input  wire        rst,
     input  wire        uart_rx,
-    output wire        uart_tx
+    output wire        uart_tx,
+    input  wire        btn_left,
+    input  wire        btn_right,
+    output wire [9:0]  led,
+    output wire [6:0]  seg_n,
+    output wire [3:0]  an_n,
+    output wire        dp_n
 );
     //debug signals-------
     wire invalid_uart_addr;
     wire invalid_uart_strb;
     wire [31:0] exit_code;
     wire exit_valid;
+    wire cpu_halted;
+    wire mem_activity;
+    wire wb_reg_write_active;
+    wire mem_stall_active;
+    wire load_use_stall;
+    wire branch_redirect;
+    wire illegal_instruction;
     //---------------------
 
     wire [31:0] inst_addr;
@@ -62,7 +76,14 @@ module soc_top #(
         .uart_rdata (uart_rdata),
         .exit_we    (exit_we),
         .exit_wstrb (exit_wstrb),
-        .exit_wdata (exit_wdata)
+        .exit_wdata (exit_wdata),
+        .cpu_halted (cpu_halted),
+        .mem_activity(mem_activity),
+        .wb_reg_write_active(wb_reg_write_active),
+        .mem_stall_active(mem_stall_active),
+        .load_use_stall(load_use_stall),
+        .branch_redirect(branch_redirect),
+        .illegal_instruction(illegal_instruction)
     );
 
     unified_ram #(
@@ -101,6 +122,29 @@ module soc_top #(
         .wdata      (exit_wdata),
         .exit_valid (exit_valid),
         .exit_code  (exit_code)
+    );
+
+    seg_led #(
+        .CLK_FREQ_HZ (CLK_FREQ_HZ)
+    ) u_seg_led (
+        .clk                    (clk),
+        .rst                    (rst_sync),
+        .btn_left               (btn_left),
+        .btn_right              (btn_right),
+        .exit_valid             (exit_valid),
+        .exit_code              (exit_code),
+        .cpu_halted             (cpu_halted),
+        .mem_activity           (mem_activity),
+        .wb_reg_write_active    (wb_reg_write_active),
+        .mem_stall_active       (mem_stall_active),
+        .load_use_stall         (load_use_stall),
+        .branch_redirect        (branch_redirect),
+        .illegal_instruction    (illegal_instruction),
+        .invalid_uart_addr      (invalid_uart_addr),
+        .led                    (led),
+        .seg_n                  (seg_n),
+        .an_n                   (an_n),
+        .dp_n                   (dp_n)
     );
 
 endmodule

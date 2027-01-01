@@ -62,7 +62,16 @@ module cpu_top (
     // Exit MMIO interface
     output wire        exit_we,
     output wire [3:0]  exit_wstrb,
-    output wire [31:0] exit_wdata
+    output wire [31:0] exit_wdata,
+
+    // Board-level debug status
+    output wire        cpu_halted,
+    output wire        mem_activity,
+    output wire        wb_reg_write_active,
+    output wire        mem_stall_active,
+    output wire        load_use_stall,
+    output wire        branch_redirect,
+    output wire        illegal_instruction
 );
 
 // ============================================================
@@ -587,6 +596,15 @@ always @(posedge clk) begin
         halt_reg <= 1'b1;
 end
 assign halt_hazard = halt_reg | halt_detect;
+assign cpu_halted = halt_hazard;
+assign mem_activity = ram_we | uart_we | uart_re |
+                      (ex_mem_valid && ex_mem_ctrl_mem_read &&
+                       (ex_mem_alu_result[31:15] == 17'd0));
+assign wb_reg_write_active = wb_en;
+assign mem_stall_active = mem_stall;
+assign load_use_stall = stall_if_id_hazard;
+assign branch_redirect = ex_branch_taken;
+assign illegal_instruction = id_valid & id_ctrl_illegal_inst;
 
 hazard U_HAZARD (
     .id_ex_ctrl_mem_read(id_ex_valid & id_ex_ctrl_mem_read),
