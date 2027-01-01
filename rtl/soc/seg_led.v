@@ -120,7 +120,7 @@ module seg_led #(
     always @* begin
         an_n = ~(4'b0001 << scan_digit);
         if (!exit_valid) begin
-            seg_n = `SEG_N_BLANK;
+            seg_n = `SEG_N_DASH;
         end else begin
             case (selected_half[scan_digit * 4 +: 4])
                 4'h0: seg_n = `SEG_N_0;

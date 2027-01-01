@@ -93,22 +93,23 @@
 `define UART_BAUD_RATE 115200
 
 // 七段数码管段选编码（低有效，位序为 {g,f,e,d,c,b,a}）
-`define SEG_N_0     7'b0000001
-`define SEG_N_1     7'b1001111
-`define SEG_N_2     7'b0010010
-`define SEG_N_3     7'b0000110
-`define SEG_N_4     7'b1001100
-`define SEG_N_5     7'b0100100
-`define SEG_N_6     7'b0100000
-`define SEG_N_7     7'b0001111
+`define SEG_N_0     7'b1000000
+`define SEG_N_1     7'b1111001
+`define SEG_N_2     7'b0100100
+`define SEG_N_3     7'b0110000
+`define SEG_N_4     7'b0011001
+`define SEG_N_5     7'b0010010
+`define SEG_N_6     7'b0000010
+`define SEG_N_7     7'b1111000
 `define SEG_N_8     7'b0000000
-`define SEG_N_9     7'b0000100
+`define SEG_N_9     7'b0010000
 `define SEG_N_A     7'b0001000
-`define SEG_N_B     7'b1100000
-`define SEG_N_C     7'b0110001
-`define SEG_N_D     7'b1000010
-`define SEG_N_E     7'b0110000
-`define SEG_N_F     7'b0111000
+`define SEG_N_B     7'b0000011
+`define SEG_N_C     7'b1000110
+`define SEG_N_D     7'b0100001
+`define SEG_N_E     7'b0000110
+`define SEG_N_F     7'b0001110
+`define SEG_N_DASH  7'b0111111
 `define SEG_N_BLANK 7'b1111111
 
 `endif

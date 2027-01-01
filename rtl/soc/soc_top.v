@@ -2,8 +2,7 @@
 `default_nettype none
 
 module soc_top #(
-    parameter RAM_INIT_FILE = "",
-    parameter CLK_FREQ_HZ = 100_000_000
+    parameter RAM_INIT_FILE = ""
 ) (
     input  wire        clk,
     input  wire        rst,
@@ -16,6 +15,7 @@ module soc_top #(
     output wire [3:0]  an_n,
     output wire        dp_n
 );
+    localparam CLK_FREQ_HZ = 100_000_000;
     //debug signals-------
     wire invalid_uart_addr;
     wire invalid_uart_strb;
