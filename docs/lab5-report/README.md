@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 小组成员、学号 | 陈诺，宋品逢25303040014学号及其余成员【待填】 |
+| 小组成员、学号 | 陈诺，宋品逢 25303040014，边思源 25303040006 |
 | 实验日期 | 【待填】 |
 | 开发板 | Digilent Basys 3，Artix-7 XC7A35T-CPG236-1 |
 | 开发工具 | Vivado 2019.1、RV32I 交叉编译工具链 |
@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 陈诺 | 【待填】 | 【待填】 |
 | 宋品逢 25303040014 | 译码器、控制器；cpu顶层；soc整体设计；约束文件编写；工程自动化tcl脚本编写| `control_unit.v` `soc_top.v` `uart_top.v` `seg_led.v` `cpu_top.v`  |
-| 【姓名、学号待填】 | 【待填】 | 【待填】 |
+| 边思源 25303040006 | 访存级 LSU/总线、统一 RAM、MEM/WB 与 WB 写回、退出寄存器、UART 地址译码及 mem_stall 等待控制 | `rtl/core/mem_stage.v` `mem_wb.v` `wb_stage.v` `bus.v` `unified_ram.v` `lsu_addr.v` `load_ext.v` `wb_mux.v` `exit_reg.v`；`tb/testbench/tb_bus.v` `tb_lsu.v` `tb_mem_stage.v` `tb_mem_wb.v` `tb_wb_mux.v` `tb_exit_reg.v` |
 
 ## 2. 指令与控制方式
 
@@ -64,7 +64,7 @@
 - **RAW 数据相关。** 在 ID 级根据源寄存器和较早指令的目的寄存器生成选择信号，EX 级使用对应的旁路数据。同一源同时命中时优先选较新的 EX/MEM 结果。存储操作的数据也经过前递。寄存器堆对同周期写回与读取同一非零寄存器提供旁路，`x0` 始终读零。
 - **Load-use。** 加载指令在 EX 的 ALU 结果为地址，RAM 数据同步读回。若 ID 所用寄存器与 EX 或 MEM 中的加载目的寄存器冲突，保持 PC 和 IF/ID，在 ID/EX 插入气泡。待读回可由写回路径送到寄存器堆读口后，依赖指令继续。
 - **控制冒险。** EX 级解析条件分支及跳转。发生重定向时，更新 PC 并冲刷 IF/ID、ID/EX，防止错误路径上的指令写寄存器或发出存储。顶层也用重定向信号屏蔽错误路径的 halt。
-- **结构访问与外设等待。** 双端口 RAM 允许 IF 的取指和 MEM 的数据访问分别使用端口 A、B。当 MEM 的有效 TX 单字节写遇到 UART 忙时，`mem_stall` 使 PC 和流水寄存器保持。MEM/WB 对 RAM 读回做保持，防止停顿期间同步读口更新导致写回数据串拍。UART 就绪后再完成这次写入。
+- **结构访问与外设等待。** 双端口 RAM 允许 IF 的取指和 MEM 的数据访问分别使用端口 A、B。只有 MEM 的有效 TX 单字节写（`uart_wstrb == 4'b0001`）遇到 UART `tx_busy` 时才拉高 `mem_stall`，RAM 读本身不产生等待。`mem_stall` 期间 PC、IF/ID、ID/EX、EX/MEM 和 MEM/WB 保持；MEM/WB 在首次 stall 的时钟沿锁存当前 RAM 读数据，之后用保持值输出 `wb_ram_rdata`，避免同步 RAM 输出更新造成写回数据串拍。UART 就绪后在 MEM 级完成这次写入。
 
 ### 2.4 设计取舍
 
@@ -158,17 +158,29 @@ assign flush_if_id = redirect | halt;
 assign pc_write    = redirect | ~(lwstall | halt);
 ```
 
-**访存、外设与写回。** `lsu_addr.v` 根据地址低位生成字节使能，`bus.v` 负责地址分发，`mem_stage.v` 生成等待反馈，`wb_stage.v` 以有效位限制架构状态更新。
+**访存、外设与写回。** `lsu_addr.v` 根据地址低位生成字节使能；`bus.v` 用 `defines.vh` 中的 `MMIO_ADDR_UART_*` 宏分发 UART 地址并保留完整 `uart_addr`；`mem_stage.v` 生成 UART TX 忙等待反馈；`mem_wb.v` 在 stall 时保持 RAM 读数据；`wb_stage.v` 以有效位限制架构状态更新。
 
 ```verilog
 // bus.v
+wire sel_uart = (addr == `MMIO_ADDR_UART_TXDATA) ||
+                (addr == `MMIO_ADDR_UART_RXDATA) ||
+                (addr == `MMIO_ADDR_UART_STATUS);
 assign ram_addr = {addr[31:2], 2'b00};
 assign ram_we   = we && sel_ram;
+assign uart_addr = addr;
 assign uart_re  = re && sel_uart;
 assign exit_we  = we && sel_exit;
 // mem_stage.v
+wire uart_tx_busy = uart_we &&
+                    (uart_addr == `MMIO_ADDR_UART_TXDATA) &&
+                    uart_rdata[0];
 assign mem_stall = uart_tx_busy && (uart_wstrb == 4'b0001);
+// mem_wb.v
+assign wb_ram_rdata = ram_rdata_held ? ram_rdata_hold : ram_rdata;
 // wb_stage.v
+wire load_from_ram = (wb_sel == 2'b01) && (wb_alu_result[31:15] == 17'd0);
+wire [31:0] raw_load_data = wb_from_uart ? wb_uart_rdata :
+                            load_from_ram ? wb_ram_rdata : 32'b0;
 assign write_en = wb_valid && wb_reg_write;
 assign write_reg = wb_rd;
 ```
